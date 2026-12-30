@@ -1,0 +1,132 @@
+extends "res://game/painting.gd"
+
+var world
+var rng := RandomNumberGenerator.new()
+
+func _draw():
+	# The forest fades to blue beyond the playable cells.
+	rng.seed = 223
+	for i in range(90,64,-1):
+		var shade := Color("071727").lerp(Color("214945"), (90-i)/26.0)
+		diamond(Vector2.ZERO, TILE*i, shade)
+		for side_x in [-1,1]:
+			for side_y in [-1,1]:
+				for n in 10:
+					var t := rng.randf()
+					var p := Vector2(side_x*t,side_y*(1-t))*TILE*i
+					oval(p,Vector2(45,28),shade.lightened(0.035))
+	rng.seed = 417
+	diamond(Vector2.ZERO, TILE*65, Color("296253"))
+	# Soft patches of sunlight across the meadow.
+	for i in range(56,0,-1):
+		oval(Vector2(-36,0), Vector2(17,9)*i, Color("aee46b0b"))
+	for i in 1450:
+		var cell := Vector2(rng.randf_range(-31,31),rng.randf_range(-31,31))
+		var p := iso(cell)
+		var s := rng.randf_range(5,31)
+		oval(p, Vector2(s*1.7,s*0.57), Color("dcff700e") if i%2 else Color("074d550a"))
+		if i%4 == 0:
+			tuft(p, i%28 == 0)
+	var trail := PackedVector2Array()
+	for i in range(-65,66):
+		var x := i*0.48
+		trail.append(iso(Vector2(x, sin(x*0.45)*1.3+2)) + Vector2(0,rng.randf_range(-2,2)))
+	draw_polyline(trail, Color("b18c5a60"), 24, true)
+	draw_polyline(trail, Color("e5c187bf"), 17, true)
+	stream()
+	var cells: Array = world.objects.keys()
+	cells.sort_custom(func(a,b): return a.x+a.y < b.x+b.y)
+	for cell in cells:
+		var kind: String = world.objects[cell]
+		if kind == "~":
+			continue
+		var p := iso(cell)
+		oval(p+Vector2(16,6), Vector2(38,11), Color("10394655"))
+		if kind == "T" or kind == "O":
+			draw_line(p,p+Vector2(84,39),Color("0c414e44"),18,true)
+			oval(p+Vector2(88,40),Vector2(43,15),Color("10394633"))
+		match kind:
+			"B": bush(p)
+			"R": rock(p, 1)
+			_: tree(p, kind == "O")
+	for i in 12:
+		var p := Vector2(-980+i*143,-740)
+		var shift := Vector2(1570,1350)
+		var dx := Vector2(rng.randf_range(12,75),0)
+		draw_polygon(PackedVector2Array([p,p+dx,p+shift+dx*3,p+shift]),
+			PackedColorArray([Color("fff59e48"), Color("fff59e3a"),Color("fff59e00"),Color("fff59e00")]))
+
+func stream():
+	var route := PackedVector2Array()
+	for y in range(-32,33):
+		route.append(iso(Vector2(world.bank(y)+0.5,y)))
+	draw_polyline(route,Color("3c6f63"),70,true)
+	draw_polyline(route,Color("88dada"),54,true)
+	draw_polyline(route,Color("218acc"),46,true)
+	draw_polyline(route,Color("43b6e4"),27,true)
+	for p in route:
+		for j in 3:
+			var a: Vector2 = p + Vector2(rng.randf_range(-12,12),rng.randf_range(-10,10))
+			draw_line(a,a+Vector2(12,-2),Color("ccffffaa"),1.7,true)
+		if rng.randf() < 0.72:
+			rock(p+Vector2(14,27)*(1 if rng.randf() > 0.5 else -1),0.54)
+	var bridge := iso(Vector2(world.bank(3)+0.5,3))
+	for n in range(-5,6):
+		var c := bridge+Vector2(9,4.5)*n
+		draw_line(c-Vector2(33,-16),c+Vector2(33,-16),Color("60382a"),10,true)
+		draw_line(c-Vector2(32,-16),c+Vector2(32,-16),Color("d79b5e"),6,true)
+
+func tree(p: Vector2, birch: bool):
+	var scale_factor := rng.randf_range(0.74,1.26)
+	var crown := p-Vector2(0,81)*scale_factor
+	var wood := Color("dbdfda") if birch else Color("714030")
+	var shade := Color("8ba1b3") if birch else Color("462c2b")
+	var width := (10 if birch else 16)*scale_factor
+	draw_line(p,crown,shade,width,true)
+	draw_line(p-Vector2(2,0),crown-Vector2(2,0),wood,width*0.6,true)
+	for side in [-1,1]:
+		var start := p.lerp(crown,0.41)
+		draw_line(start,start+Vector2(side*27,-31)*scale_factor,wood,width*0.54,true)
+		draw_line(p-Vector2(0,9),p+Vector2(side*width,1),shade,4,true)
+	if birch:
+		for i in 4:
+			draw_line(p-Vector2(4,8+i*12),p-Vector2(-1,7+i*12),shade,3)
+	var hues := [Color("68ab48"),Color("429858"),Color("579b3f"),Color("85bb43")]
+	var green: Color = hues[rng.randi_range(0,3)]
+	if p.length() > 650:
+		green = green.lerp(Color("124d4c"),0.54)
+	var s := scale_factor*(0.84 if birch else 1.1)
+	var lobes := [Vector2(-34,1),Vector2(-21,-14),Vector2(1,-21),Vector2(22,-12),Vector2(35,3),Vector2(16,9),Vector2(-10,8)]
+	for layer in 3:
+		for v in lobes:
+			var q: Vector2 = crown+v*s
+			if layer == 0:
+				oval(q+Vector2(0,7)*s,Vector2(19,16)*s,green.lerp(Color("064443"),0.63))
+			elif layer == 1:
+				oval(q,Vector2(19,16)*s,green)
+			elif v.x < 5 and v.y < 4:
+				oval(q-Vector2(5,6)*s,Vector2(13,10)*s,green.lerp(Color("ddf361"),0.55))
+	oval(crown-Vector2(0,5)*s,Vector2(24,18)*s,green)
+
+func tuft(p: Vector2, flowers: bool):
+	for i in range(-2,3):
+		var q := p+Vector2(i*4,-9+abs(i)*2)
+		draw_line(p+Vector2(i*2,0),q,Color("cbe977aa"),4,true)
+		if flowers:
+			draw_circle(q,3,Color("ffd8e5"),true,-1,true)
+			draw_circle(q,1,Color("ffb64b"))
+
+func bush(p: Vector2):
+	for i in range(-2,3):
+		var q := p+Vector2(9*i,-18+abs(i)*5)
+		draw_circle(q,14,Color("135444"),true,-1,true)
+		draw_circle(q-Vector2(1,6),10,Color("218657"),true,-1,true)
+	for offset in [Vector2(-16,-11),Vector2(-5,-19),Vector2(9,-24),Vector2(18,-12),Vector2(2,-6)]:
+		draw_circle(p+offset,5,Color("ef3432"),true,-1,true)
+		draw_circle(p+offset-Vector2(1,2),1.8,Color("ff9866"))
+
+func rock(p: Vector2, s: float):
+	oval(p,Vector2(23,10)*s,Color("33485b"))
+	oval(p-Vector2(2,5)*s,Vector2(20,12)*s,Color("7684a6"))
+	oval(p-Vector2(6,10)*s,Vector2(13,8)*s,Color("b3bad0"))
+	oval(p-Vector2(9,14)*s,Vector2(6,2)*s,Color("efebdc"))

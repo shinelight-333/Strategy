@@ -1,0 +1,178 @@
+extends "res://game/painting.gd"
+
+const World = preload("res://game/world.gd")
+const SIZE := Vector2(1440,810)
+const CENTER := Vector2(720,352)
+const ZOOMS := [0.65, 1.0, 1.55]
+const FRAME := Color("2188a2")
+const NAVY := Color("07172df5")
+const RED := Color("ff9980")
+var world := World.new()
+var modal := true
+var remaining: int = world.rules.points
+var zoom := 1
+var grid := false
+var running := false
+var territory := false
+var build := ""
+var route: Array[Vector2i] = []
+var buttons := {}
+var notice := ""
+var timeout := 0.0
+var dev := false
+var pointer := Vector2.ZERO
+var field
+
+func cursor_cell() -> Vector2i:
+	return unproject(field.to_local(pointer))
+
+func over_field() -> bool:
+	return pointer.y > 48 and pointer.y < 660 and pointer.x >= 0 and pointer.x < SIZE.x
+
+func panel(rect: Rect2):
+	draw_rect(rect,NAVY)
+	draw_rect(rect.grow(-2),FRAME,false,1)
+	draw_rect(rect.grow(-6),Color("194263"),false,1)
+	for x in [-1,1]:
+		for y in [-1,1]:
+			var p := rect.get_center()+(rect.size/2-Vector2(6,6))*Vector2(x,y)
+			diamond(p,Vector2(4,4),ICE)
+			draw_line(p,p-Vector2(21*x,0),ICE,1.3)
+			draw_line(p,p-Vector2(0,13*y),ICE,1.3)
+
+func button(id: String, rect: Rect2, title: String, active := false, enabled := true):
+	var hover := enabled and rect.has_point(pointer)
+	if enabled:
+		buttons[id] = rect
+	draw_rect(rect,Color("155168") if active or hover else Color("102b47"))
+	draw_rect(rect,ICE if active or hover else FRAME if enabled else Color("203551"),false,1.5)
+	label(rect.get_center()+Vector2(0,6),title,17,GOLD if active else PALE if enabled else Color("7495a9"),true)
+
+func _draw():
+	buttons.clear()
+	if modal:
+		awakening()
+		return
+	var lord = world.lord
+	var mins: int = world.rules.start_minutes + world.elapsed()
+	panel(Rect2(0,0,1440,48))
+	diamond(Vector2(30,24),Vector2(8,12),GOLD)
+	var status := "Лесная поляна"
+	if world.placed.has("house"):
+		status = "Владение   /   " + world.ranks.wood.title + " ранг"
+	label(Vector2(52,31),status,19,GOLD)
+	label(Vector2(402,30),"Ядро   %d       Свитки   %d" % [int(world.inventory.has("Ядро территории")),world.buildings.size()-world.placed.size()],18)
+	if world.dome_end > 0:
+		var left := world.dome_end-world.elapsed()
+		label(Vector2(725,30),"Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60],18,ICE)
+	else:
+		label(Vector2(725,30),"Защита истекла" if world.dome_end == 0 else "Купол не установлен",18,MUTED)
+	label(Vector2(1030,30),"Ход  %d" % (world.turn+1),18)
+	draw_circle(Vector2(1197,24),9,GOLD)
+	label(Vector2(1220,31),"День %d     %02d:%02d" % [1+int(mins/1440.0),int(mins/60.0)%24,mins%60],21,GOLD)
+	panel(Rect2(0,660,276,150))
+	minimap()
+	panel(Rect2(276,660,571,150))
+	draw_rect(Rect2(292,677,118,116),FRAME,false,1)
+	sprite(PORTRAIT,Vector2(351,792),116)
+	label(Vector2(427,691),"Лорд",22,GOLD)
+	label(Vector2(510,690),world.ranks[lord.rank].title+" ранг",16,MUTED)
+	bar(707,lord.hp,lord.max_hp,Color("83d859"),"Здоровье")
+	bar(736,lord.energy,lord.max_energy,Color("37bcf0"),"Силы")
+	label(Vector2(427,789),"ОД на ход   %d       Круг %d   ·   %d ОД" % [lord.ap,lord.round_number,lord.round_ap],17,ICE)
+	label(Vector2(712,690),["Бодрый","В норме","Уставший","Измотан","Истощён"][lord.fatigue()],15)
+	panel(Rect2(847,660,593,150))
+	for i in world.buildings.size():
+		var id: String = world.buildings.keys()[i]
+		var item: Dictionary = world.buildings[id]
+		var r := Rect2(865+i*126,678,116,88)
+		var done: bool = world.placed.has(id)
+		button(id,r,"",build==id,not done)
+		var tint := Color(1,1,1,0.42 if done else 1.0)
+		if id == "dome":
+			beacon(r.position+Vector2(58,52),46,tint)
+		else:
+			sprite(item.texture,r.position+Vector2(58,59),57,tint)
+		label(r.position+Vector2(58,80),item.title,16,MUTED if done else PALE,true)
+		label(r.position+Vector2(10,19),"✓" if done else str(i+1),15,GOLD)
+	button("wait",Rect2(1250,678,170,39),"Ждать   ·   Пробел")
+	button("run",Rect2(1250,727,170,39),"Бег   ·   Shift" if running else "Шаг   ·   Shift",running)
+	button("grid",Rect2(865,774,116,25),"Сетка   G",grid)
+	button("view",Rect2(991,774,368,25),"К лорду   Tab" if territory else "Обзор из дома   Tab",territory, world.placed.has("house"))
+	label(Vector2(1390,792),["−","1×","+"][zoom],16,ICE,true)
+	hint()
+	if dev:
+		panel(Rect2(10,60,355,90))
+		label(Vector2(24,87),"Разработка   ·   %d FPS" % Engine.get_frames_per_second(),17,GOLD)
+		label(Vector2(24,111),"F2   Талант       F3   +1 час",16)
+		label(Vector2(24,134),"T   Телепорт к курсору",16)
+
+func bar(y: int, amount: int, limit: int, color: Color, title: String):
+	label(Vector2(427,y+13),title,16)
+	draw_rect(Rect2(520,y,198,15),Color("173651"))
+	draw_rect(Rect2(522,y+2,194.0*amount/limit,11),color)
+	for i in range(1,10):
+		draw_line(Vector2(522+i*19.4,y),Vector2(522+i*19.4,y+15),Color("07172888"),1)
+	label(Vector2(733,y+13),"%d / %d" % [amount,limit],16)
+
+func minimap():
+	var mid := Vector2(138,736)
+	var factor := 0.078
+	diamond(mid,TILE*65*factor,Color("447d56"))
+	for cell in world.objects:
+		var color := Color("54d0fa") if world.objects[cell]=="~" else Color("195446")
+		draw_circle(mid+iso(cell)*factor,2.4,color)
+	diamond(mid,TILE*world.plot.size.x*factor,Color("adce6244"),ICE)
+	for id in world.placed:
+		if id != "dome" or world.dome_end > 0:
+			diamond(mid+iso(world.placed[id])*factor,Vector2(4,4),Color.WHITE)
+	draw_circle(mid+iso(world.lord.cell)*factor,4,GOLD)
+	var view := Rect2(mid+field.to_local(CENTER)*factor-Vector2(720,306)*factor/field.scale.x,Vector2(1440,612)*factor/field.scale.x)
+	draw_rect(view,Color("ffffff88"),false,1)
+
+func hint():
+	var line := "WASD   Шаг      ЛКМ   Маршрут      Колесо   Масштаб      I   Лорд"
+	if territory:
+		line = "Средняя кнопка   Переместить камеру       Tab   К лорду"
+	if not route.is_empty():
+		line = "Осталось шагов   %d       ПКМ   Остановиться" % route.size()
+	if build != "":
+		var error := world.placement_error(build,cursor_cell())
+		line = (error if error != "" else "ЛКМ   Установить бесплатно") + "      ПКМ   Отменить"
+	for id in world.buildings:
+		if buttons.has(id) and buttons[id].has_point(pointer):
+			line = world.buildings[id].description
+	if timeout > 0:
+		line = notice
+	draw_rect(Rect2(355,611,730,38),Color("07172bdb"))
+	label(Vector2(720,636),line,17,GOLD if timeout>0 else PALE,true)
+	if Input.is_physical_key_pressed(KEY_I) or Rect2(292,677,118,116).has_point(pointer):
+		panel(Rect2(278,390,566,216))
+		var t := world.lord.talent
+		label(Vector2(301,427),t.title+"   ·   "+world.ranks[t.rank].title+" ранг",21,GOLD)
+		label(Vector2(301,455),t.description,17)
+		for i in world.lord.stats.size():
+			label(Vector2(301+(i%2)*265,491+int(i/2.0)*27),"%s   %d" % [world.Actor.STATS[i],world.lord.stats[i]],17,ICE)
+
+func awakening():
+	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("03122766"))
+	panel(Rect2(354,103,732,604))
+	label(Vector2(720,149),"Пробуждение",31,GOLD,true)
+	label(Vector2(720,186),"Вы попали в мир возможностей. Получите случайный талант",18,PALE,true)
+	label(Vector2(720,214),"от деревянного до божественного ранга и начните создавать свою империю.",17,PALE,true)
+	draw_rect(Rect2(385,239,670,109),Color("102d4b"))
+	sprite(PORTRAIT,Vector2(452,346),110)
+	var gift := world.lord.talent
+	label(Vector2(530,274),gift.title,23,GOLD)
+	label(Vector2(530,301),world.ranks[gift.rank].title+" ранг",17,ICE)
+	label(Vector2(530,328),gift.description,17)
+	label(Vector2(720,391),"Распределите очки характеристик     ·     Осталось %d" % remaining,20,PALE,true)
+	for i in world.lord.stats.size():
+		var p := Vector2(397+(i%2)*346,418+int(i/2.0)*46)
+		label(p+Vector2(0,23),world.Actor.STATS[i],18)
+		button("-"+str(i),Rect2(p+Vector2(180,0),Vector2(34,32)),"−",false,world.lord.stats[i]>world.rules.start_stat)
+		label(p+Vector2(240,23),str(world.lord.stats[i]),19,GOLD,true)
+		button("+"+str(i),Rect2(p+Vector2(266,0),Vector2(34,32)),"+",false,remaining>0)
+	label(Vector2(720,621),"Здоровье   %d       Физические силы   %d       ОД на ход   %d" % [world.lord.hp,world.lord.energy,world.lord.ap],17,ICE,true)
+	button("auto",Rect2(475,643,234,43),"Автораспределение" if remaining else "Сбросить очки")
+	button("begin",Rect2(727,643,234,43),"Выйти на поляну",true,remaining==0)
