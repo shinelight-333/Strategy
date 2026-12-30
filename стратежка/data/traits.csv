@@ -1,0 +1,13 @@
+id,title,group
+diligent,Трудолюбие,work
+lazy,Лень,work
+brave,Храбрость,courage
+timid,Трусость,courage
+greedy,Жадность,wealth
+loyal,Преданность,loyalty
+aggressive,Агрессивность,temper
+kind,Доброта,temper
+honest,Честность,honesty
+ambitious,Амбициозность,ambition
+curious,Любопытство,interest
+careful,Осторожность,caution

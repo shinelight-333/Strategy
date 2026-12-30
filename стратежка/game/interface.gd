@@ -7,7 +7,13 @@ const ZOOMS := [0.65, 1.0, 1.55]
 const FRAME := Color("2188a2")
 const NAVY := Color("07172df5")
 const RED := Color("ff9980")
+const Resident = preload("res://game/resident.gd")
 var world := World.new()
+var selected: Resident
+var folded := false
+var results := false
+var details := false
+var arrival := -1.0
 var modal := true
 var remaining: int = world.rules.points
 var zoom := 1
@@ -26,8 +32,13 @@ var field
 func cursor_cell() -> Vector2i:
 	return unproject(field.to_local(pointer))
 
+func field_bottom() -> int:
+	if world.residents.is_empty() or results or details or arrival >= 0:
+		return 660
+	return 619 if folded else 522
+
 func over_field() -> bool:
-	return pointer.y > 48 and pointer.y < 660 and pointer.x >= 0 and pointer.x < SIZE.x
+	return pointer.y > 48 and pointer.y < field_bottom() and pointer.x >= 0 and pointer.x < SIZE.x
 
 func panel(rect: Rect2):
 	draw_rect(rect,NAVY)
@@ -53,7 +64,6 @@ func _draw():
 	if modal:
 		awakening()
 		return
-	var lord = world.lord
 	var mins: int = world.rules.start_minutes + world.elapsed()
 	panel(Rect2(0,0,1440,48))
 	diamond(Vector2(30,24),Vector2(8,12),GOLD)
@@ -61,7 +71,10 @@ func _draw():
 	if world.placed.has("house"):
 		status = "Владение   /   " + world.ranks.wood.title + " ранг"
 	label(Vector2(52,31),status,19,GOLD)
-	label(Vector2(402,30),"Ядро   %d       Свитки   %d" % [int(world.inventory.has("Ядро территории")),world.buildings.size()-world.placed.size()],18)
+	if world.residents.is_empty() or arrival >= 0:
+		label(Vector2(402,30),"Ядро   %d       Свитки   %d" % [int(world.inventory.has("Ядро территории")),world.buildings.size()-world.placed.size()],18)
+	else:
+		label(Vector2(402,30),"Жители   %d       Свободны   %d" % [world.residents.size(),world.residents.size()],18)
 	if world.dome_end > 0:
 		var left := world.dome_end-world.elapsed()
 		label(Vector2(725,30),"Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60],18,ICE)
@@ -75,37 +88,51 @@ func _draw():
 	panel(Rect2(276,660,571,150))
 	draw_rect(Rect2(292,677,118,116),FRAME,false,1)
 	sprite(PORTRAIT,Vector2(351,792),116)
+	panel(Rect2(847,660,593,150))
+	if selected and not details:
+		buttons["lord"] = Rect2(292,677,118,116)
+		draw_rect(buttons.lord,ICE,false,2)
+		worker_panel()
+	else:
+		lord_panel()
+	if dev and not details and not results and arrival < 0:
+		panel(Rect2(10,60,355,90))
+		label(Vector2(24,87),"Разработка   ·   %d FPS" % Engine.get_frames_per_second(),17,GOLD)
+		label(Vector2(24,111),"F2   Талант       F3   +1 час",16)
+		label(Vector2(24,134),"T   Телепорт       F4   Призыв",16)
+
+func worker_panel():
+	pass
+
+func lord_panel():
+	var lord := world.lord
 	label(Vector2(427,691),"Лорд",22,GOLD)
 	label(Vector2(510,690),world.ranks[lord.rank].title+" ранг",16,MUTED)
 	bar(707,lord.hp,lord.max_hp,Color("83d859"),"Здоровье")
 	bar(736,lord.energy,lord.max_energy,Color("37bcf0"),"Силы")
 	label(Vector2(427,789),"ОД на ход   %d       Круг %d   ·   %d ОД" % [lord.ap,lord.round_number,lord.round_ap],17,ICE)
 	label(Vector2(712,690),["Бодрый","В норме","Уставший","Измотан","Истощён"][lord.fatigue()],15)
-	panel(Rect2(847,660,593,150))
 	for i in world.buildings.size():
 		var id: String = world.buildings.keys()[i]
 		var item: Dictionary = world.buildings[id]
 		var r := Rect2(865+i*126,678,116,88)
 		var done: bool = world.placed.has(id)
-		button(id,r,"",build==id,not done)
-		var tint := Color(1,1,1,0.42 if done else 1.0)
+		var ready_to_call := done and id=="portal" and world.residents.is_empty()
+		button(id,r,"",build==id or ready_to_call,not done or ready_to_call)
+		var tint := Color(1,1,1,0.42 if done and not ready_to_call else 1.0)
 		if id == "dome":
 			beacon(r.position+Vector2(58,52),46,tint)
 		else:
 			sprite(item.texture,r.position+Vector2(58,59),57,tint)
-		label(r.position+Vector2(58,80),item.title,16,MUTED if done else PALE,true)
-		label(r.position+Vector2(10,19),"✓" if done else str(i+1),15,GOLD)
+		label(r.position+Vector2(58,80),"Призвать" if ready_to_call else item.title,16,GOLD if ready_to_call else MUTED if done else PALE,true)
+		label(r.position+Vector2(10,19),"✓" if done and not ready_to_call else str(i+1),15,GOLD)
 	button("wait",Rect2(1250,678,170,39),"Ждать   ·   Пробел")
 	button("run",Rect2(1250,727,170,39),"Бег   ·   Shift" if running else "Шаг   ·   Shift",running)
 	button("grid",Rect2(865,774,116,25),"Сетка   G",grid)
 	button("view",Rect2(991,774,368,25),"К лорду   Tab" if territory else "Обзор из дома   Tab",territory, world.placed.has("house"))
 	label(Vector2(1390,792),["−","1×","+"][zoom],16,ICE,true)
-	hint()
-	if dev:
-		panel(Rect2(10,60,355,90))
-		label(Vector2(24,87),"Разработка   ·   %d FPS" % Engine.get_frames_per_second(),17,GOLD)
-		label(Vector2(24,111),"F2   Талант       F3   +1 час",16)
-		label(Vector2(24,134),"T   Телепорт к курсору",16)
+	if arrival < 0 and not results and not details:
+		hint()
 
 func bar(y: int, amount: int, limit: int, color: Color, title: String):
 	label(Vector2(427,y+13),title,16)
@@ -126,12 +153,17 @@ func minimap():
 	for id in world.placed:
 		if id != "dome" or world.dome_end > 0:
 			diamond(mid+iso(world.placed[id])*factor,Vector2(4,4),Color.WHITE)
+	if arrival < 0:
+		for person in world.residents:
+			draw_circle(mid+iso(person.cell)*factor,3,Color.WHITE if person==selected else ICE)
 	draw_circle(mid+iso(world.lord.cell)*factor,4,GOLD)
-	var view := Rect2(mid+field.to_local(CENTER)*factor-Vector2(720,306)*factor/field.scale.x,Vector2(1440,612)*factor/field.scale.x)
+	var view := Rect2(mid+field.to_local(Vector2(0,48))*factor,Vector2(1440,field_bottom()-48)*factor/field.scale.x)
 	draw_rect(view,Color("ffffff88"),false,1)
 
 func hint():
 	var line := "WASD   Шаг      ЛКМ   Маршрут      Колесо   Масштаб      I   Лорд"
+	if not world.residents.is_empty():
+		line = ""
 	if territory:
 		line = "Средняя кнопка   Переместить камеру       Tab   К лорду"
 	if not route.is_empty():
@@ -142,17 +174,25 @@ func hint():
 	for id in world.buildings:
 		if buttons.has(id) and buttons[id].has_point(pointer):
 			line = world.buildings[id].description
+			if id == "portal" and world.placed.has(id):
+				line = world.summon_error()
+				if line == "":
+					line = "Первый призыв   ·   %d фермеров   ·   Без расхода хода" % world.summon_count()
 	if timeout > 0:
 		line = notice
-	draw_rect(Rect2(355,611,730,38),Color("07172bdb"))
-	label(Vector2(720,636),line,17,GOLD if timeout>0 else PALE,true)
+	var y := field_bottom()-49
+	if line != "":
+		draw_rect(Rect2(355,y,730,38),Color("07172bdb"))
+		label(Vector2(720,y+25),line,17,GOLD if timeout>0 else PALE,true)
 	if Input.is_physical_key_pressed(KEY_I) or Rect2(292,677,118,116).has_point(pointer):
+		draw_set_transform(Vector2(0,field_bottom()-660))
 		panel(Rect2(278,390,566,216))
 		var t := world.lord.talent
 		label(Vector2(301,427),t.title+"   ·   "+world.ranks[t.rank].title+" ранг",21,GOLD)
 		label(Vector2(301,455),t.description,17)
 		for i in world.lord.stats.size():
 			label(Vector2(301+(i%2)*265,491+int(i/2.0)*27),"%s   %d" % [world.Actor.STATS[i],world.lord.stats[i]],17,ICE)
+		draw_set_transform(Vector2.ZERO)
 
 func awakening():
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("03122766"))

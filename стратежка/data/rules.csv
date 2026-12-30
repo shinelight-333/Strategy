@@ -18,3 +18,12 @@ minutes_per_turn,5
 start_minutes,390
 shield_days,5
 plot_side,25
+first_farmers,5
+age_min,18
+age_max,45
+stat_spread,1
+extra_feature_percent,12
+reveal_percent,60
+traits_min,1
+traits_max,4
+initial_loyalty,70

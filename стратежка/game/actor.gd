@@ -3,6 +3,10 @@ extends RefCounted
 const STATS = ["Сила", "Ловкость", "Телосложение", "Выносливость",
 	"Восприятие", "Харизма", "Лидерство", "Удача"]
 
+var uid := 0
+var kind := "lord"
+var full_name := "Лорд"
+var faction := "player"
 var cell := Vector2i.ZERO
 var stats: Array[int] = []
 var rules: Dictionary
@@ -22,10 +26,10 @@ func _init(settings: Dictionary):
 	stats.resize(STATS.size())
 	stats.fill(rules.start_stat)
 
-func prepare(gift: Dictionary):
+func prepare(gift: Dictionary = {}):
 	talent = gift
 	max_hp = stats[2] * rules.hp_per_body
-	if talent.id == "body":
+	if talent.get("id") == "body":
 		max_hp += roundi(max_hp * float(talent.bonus) / 100)
 	hp = max_hp
 	max_energy = stats[3] * rules.energy_endurance + stats[2] * rules.energy_body

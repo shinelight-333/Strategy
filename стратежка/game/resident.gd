@@ -1,0 +1,68 @@
+extends "res://game/actor.gd"
+
+const ATTRIBUTES := ["strength", "agility", "body", "endurance", "perception", "charisma", "leadership", "luck"]
+
+var first_name: String
+var female: bool
+var age: int
+var loyalty: int
+var profession: Dictionary
+var mastery := "wood"
+var features: Array[Dictionary] = []
+var traits: Array[Dictionary] = []
+var potential: float
+var equipment: Dictionary
+var look: Dictionary
+var task := "Ждёт приказа"
+
+func _init(settings: Dictionary):
+	super(settings)
+	kind = "human"
+	loyalty = rules.initial_loyalty
+
+func roll_profile(job: Dictionary, gifts: Array, characters: Array):
+	profession = job
+	# Берём младший из двух возрастов, сохраняя шанс на весь диапазон.
+	age = mini(randi_range(rules.age_min, rules.age_max), randi_range(rules.age_min, rules.age_max))
+	potential = randf()
+	for i in ATTRIBUTES.size():
+		stats[i] = job[ATTRIBUTES[i]] + randi_range(-rules.stat_spread, rules.stat_spread)
+	gifts.shuffle()
+	var count := 1
+	while count < gifts.size() and randi_range(1,100) <= rules.extra_feature_percent:
+		count += 1
+	for i in count:
+		var feature: Dictionary = gifts[i]
+		var index := ATTRIBUTES.find(feature.stat)
+		stats[index] += feature.bonus
+		features.append(discovery(feature))
+	var groups := []
+	var target := randi_range(rules.traits_min, rules.traits_max)
+	characters.shuffle()
+	for item in characters:
+		if not groups.has(item.group):
+			traits.append(discovery(item))
+			groups.append(item.group)
+		if traits.size() == target:
+			break
+	equipment = {"clothes":job.clothes, "tool":job.tool, "durability":job.durability, "bag":job.bag}
+	prepare()
+
+func discovery(item: Dictionary) -> Dictionary:
+	return {"data":item, "known":randi_range(1,100) <= rules.reveal_percent}
+
+func revealed(entries: Array[Dictionary]) -> String:
+	var titles := PackedStringArray()
+	for entry in entries:
+		if entry.known:
+			titles.append(entry.data.title)
+	return ", ".join(titles) if titles.size() else "Пока не проявились"
+
+func age_text() -> String:
+	var suffix := "лет"
+	if age % 100 not in [11,12,13,14]:
+		if age % 10 == 1:
+			suffix = "год"
+		elif age % 10 in [2,3,4]:
+			suffix = "года"
+	return "%d %s" % [age, suffix]
