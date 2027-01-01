@@ -5,6 +5,7 @@ const Resident = preload("res://game/resident.gd")
 const March = preload("res://game/march.gd")
 const Harvest = preload("res://game/harvest.gd")
 var food := Harvest.new()
+var logistics := preload("res://game/logistics.gd").new()
 var wood := food.wood
 var work := {}
 const MAP := Rect2i(-32, -32, 65, 65)
@@ -133,7 +134,7 @@ func placement_error(id: String, p: Vector2i) -> String:
 		return "Здесь стоит лорд"
 	for x in range(area.position.x, area.end.x):
 		for y in range(area.position.y, area.end.y):
-			if not free_cell(Vector2i(x, y)):
+			if not free_cell(Vector2i(x, y)) or logistics.yards.has(Vector2i(x,y)):
 				return "Место занято"
 	return ""
 
@@ -149,6 +150,7 @@ func place(id: String, p: Vector2i) -> String:
 		inventory.erase("Ядро территории")
 	if id == "dome":
 		dome_end = elapsed() + DAY * rules.shield_days
+	food.log_event(self,"Построено  ·  "+buildings[id].title,"Поселение")
 	return ""
 
 func summon_error() -> String:
@@ -244,7 +246,7 @@ func summon() -> String:
 				break
 		residents.append(person)
 		paths.set_point_solid(person.cell)
-	food.log_event(self,"Прибыло фермеров  ·  %d" % count)
+	food.log_event(self,"Прибыло фермеров  ·  %d" % count,"Жители")
 	return ""
 
 func elapsed() -> int:
@@ -257,8 +259,8 @@ func recall_group(number: int) -> Array:
 	var ids: Array = groups.get(number,[])
 	return residents.filter(func(p): return p.uid in ids and p.hp>0)
 
-func issue(members: Array, action: String, target := Vector2i.ZERO, running := false, outside := false) -> String:
-	var error := March.issue(self,members,action,target,running,outside)
+func issue(members: Array, action: String, target := Vector2i.ZERO, running := false, outside := false, settings := {}) -> String:
+	var error := March.issue(self,members,action,target,running,outside,settings)
 	if error=="" and action=="repeat" and not work.is_empty():
 		imitate(members)
 	return error
@@ -269,11 +271,11 @@ func imitate(members: Array):
 		return
 	var allowed := helpers.filter(func(p): return plot.has_point(p.cell) and plot.has_point(work.cell))
 	if allowed.size()!=helpers.size():
-		food.log_event(self,"Вне зоны  ·  нужен приказ")
+		food.log_event(self,"Вне зоны  ·  нужен приказ","Проблемы")
 	if not allowed.is_empty():
 		var error := food.issue(self,allowed,work.action,work.cell,false,false,true)
 		if error!="":
-			food.log_event(self,error)
+			food.log_event(self,error,"Проблемы")
 
 func approach_path(cell: Vector2i, radius: int) -> Array[Vector2i]:
 	var shortest: Array[Vector2i] = []
@@ -399,6 +401,7 @@ func finish_turn():
 			actor.begin_turn()
 	lord_active = false
 	turn += 1
+	logistics.tick(self)
 	wood.begin_round()
 	wood.grow(self)
 	food.grow()

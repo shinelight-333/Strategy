@@ -60,7 +60,7 @@ func equip(w, p) -> bool:
 		return false
 	axes -= 1
 	p.axe = tools.axe.durability
-	w.food.log_event(w,("Лорд" if p.kind=="lord" else p.first_name)+"  ·  взят топор")
+	w.food.log_event(w,("Лорд" if p.kind=="lord" else p.first_name)+"  ·  взят топор","Инструменты")
 	return true
 
 func power(w, p, cell: Vector2i, tool: String) -> int:
@@ -101,11 +101,11 @@ func strike(w, p, cell: Vector2i) -> bool:
 		p.axe -= 1
 		if p.axe==0:
 			p.broken_axes += 1
-			w.food.log_event(w,("Лорд" if p.kind=="lord" else p.first_name)+"  ·  сломан топор")
+			w.food.log_event(w,("Лорд" if p.kind=="lord" else p.first_name)+"  ·  сломан топор","Инструменты")
 	else:
 		p.equipment.durability -= 1
 		if p.equipment.durability==0:
-			w.food.log_event(w,p.first_name+"  ·  сломана мотыга")
+			w.food.log_event(w,p.first_name+"  ·  сломана мотыга","Инструменты")
 	if t.done<t.data[t.stage]:
 		return true
 	t.done = 0
@@ -116,6 +116,8 @@ func strike(w, p, cell: Vector2i) -> bool:
 		return true
 	var amount := yield_count(w,p,t.data,t.stage,tool)
 	ground[cell] = ground.get(cell,0)+amount
+	if p.kind!="lord":
+		w.logistics.record(p.zone,"mine",amount)
 	w.food.log_event(w,"Древесина на земле +%d" % amount)
 	if t.stage=="process":
 		t.stage = "root"
@@ -153,7 +155,7 @@ func grow(w):
 	for parent in seeds:
 		for dir in [Vector2i.RIGHT,Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN]:
 			var target: Vector2i = parent+dir*2
-			if not w.free_cell(target) or target==w.lord.cell or ground.has(target) or w.food.ground.has(target):
+			if not w.free_cell(target) or target==w.lord.cell or ground.has(target) or w.food.ground.has(target) or w.logistics.yards.has(target):
 				continue
 			if target.x in [w.bank(target.y),w.bank(target.y)+1]:
 				continue

@@ -25,7 +25,7 @@ func scroll_people(direction: int):
 
 func _draw():
 	super()
-	if world.residents.is_empty():
+	if world.residents.is_empty() or zone_open or overlay=="yard":
 		return
 	if details or results or arrival >= 0:
 		buttons.clear()
@@ -92,7 +92,8 @@ func roster():
 		return
 	var title: String = "Все профессии" if profession=="" else world.professions[profession].title
 	button("filter",Rect2(379,y,224,26),title+"    ›",profession!="")
-	label(Vector2(620,y+20),"Ctrl + ЛКМ   ·   В группу",15,MUTED)
+	button("zones",Rect2(614,y,116,26),"Зоны  Z")
+	button("show_zones",Rect2(737,y,78,26),"Все  U",show_zones)
 	for slot in 10:
 		var n := (slot+1)%10
 		var assigned := world.groups.has(n)
@@ -109,7 +110,7 @@ func roster():
 		label(Vector2(x+89,607),person.profession.title+" · "+world.ranks[person.mastery].title,13,PALE)
 		label(Vector2(x+89,626),person.task,14,PALE)
 		if person.cargo:
-			label(Vector2(x+214,626),"×%d" % person.cargo,14,GOLD)
+			label(Vector2(x+214,626),"×%d" % person.cargo,14,RED if person.load_ratio()>1 else GOLD)
 		meter(Vector2(x+89,633),151,7,person.energy,person.max_energy,ICE)
 
 func meter(p: Vector2, width: float, height: float, value: int, limit: int, tint: Color):

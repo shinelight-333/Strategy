@@ -1,4 +1,4 @@
-extends "res://game/supplies_ui.gd"
+extends "res://game/work_ui.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
@@ -56,9 +56,13 @@ func _process(delta: float):
 	field.scale = Vector2.ONE*ZOOMS[zoom]
 	var center := CENTER
 	if zone_open:
-		focus = iso(zone_center)
-		center = Vector2(525,276)
-		field.scale = Vector2.ONE*minf(1,ZOOMS[zoom])
+		focus = zone_focus
+		center = Vector2(480,327)
+		field.scale = Vector2.ONE*editor_zoom
+	elif overlay=="yard":
+		focus = Vector2.ZERO
+		center = Vector2(720,394)
+		field.scale = Vector2.ONE*0.94
 	elif arrival >= 0:
 		frame_group(true)
 		center.y = 322
@@ -92,10 +96,12 @@ func walk(to: Vector2i):
 	cooldown = 0.095 if running else 0.16
 
 func inspecting() -> bool:
-	return arrival >= 0 or results or selected != null
+	return arrival >= 0 or results or selected != null or zone_open or overlay!=""
 
 func _input(event):
 	if arrival >= 0:
+		return
+	if work_input(event):
 		return
 	if object_open:
 		if (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT):
@@ -107,16 +113,6 @@ func _input(event):
 					object_command(id)
 					break
 		return
-	if zone_open:
-		if event is InputEventKey and event.pressed and not event.echo:
-			if event.physical_keycode==KEY_ESCAPE:
-				clear_orders_ui()
-			elif event.physical_keycode==KEY_ENTER:
-				confirm_zone()
-		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
-			clear_orders_ui()
-		if not (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT):
-			return
 	if event is InputEventMouseMotion:
 		pointer = event.position
 		if dragging and (territory or selected) and not details and not results:
@@ -402,6 +398,8 @@ func cancel():
 	timeout = 0
 
 func command(id: String):
+	if work_command(id):
+		return
 	if id=="journal":
 		journal_folded = not journal_folded
 		return

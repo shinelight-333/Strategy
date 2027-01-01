@@ -9,6 +9,7 @@ var growth := {}
 var ground := {}
 var stock := 0
 var journal: Array[String] = []
+var history: Array[Dictionary] = []
 var rules: Dictionary
 
 func setup(settings: Dictionary, objects: Dictionary):
@@ -18,11 +19,14 @@ func setup(settings: Dictionary, objects: Dictionary):
 			ripe[cell] = rules.berry_max
 			growth[cell] = 0
 
-func log_event(w, message: String):
+func log_event(w, message: String, category := "Добыча"):
 	var mins: int = (rules.start_minutes+w.elapsed())%1440
-	journal.push_front("%02d:%02d   %s" % [int(mins/60.0),mins%60,message])
-	if journal.size()>100:
+	var clock := "%02d:%02d" % [int(mins/60.0),mins%60]
+	journal.push_front(clock+"   "+message)
+	history.push_front({"day":1+floori((rules.start_minutes+w.elapsed())/1440.0),"clock":clock,"category":category,"text":message})
+	if journal.size()>rules.history_limit:
 		journal.pop_back()
+		history.pop_back()
 
 func grow():
 	for cell in ripe:
@@ -42,7 +46,11 @@ func make_zone(center: Vector2i, outside: bool) -> Dictionary:
 	return {"center":center,"radius":rules.work_radius,"outside":outside}
 
 func inside(w, zone: Dictionary, cell: Vector2i) -> bool:
-	return (zone.outside or w.plot.has_point(cell)) and cell.distance_squared_to(zone.center)<=zone.radius*zone.radius
+	if not w.MAP.has_point(cell) or (not zone.outside and not w.plot.has_point(cell)):
+		return false
+	if zone.get("bounds",Rect2i()).has_area():
+		return zone.bounds.has_point(cell)
+	return cell.distance_squared_to(zone.center)<=zone.radius*zone.radius
 
 func available(action: String, cell: Vector2i) -> int:
 	if action in wood.JOBS:
@@ -52,8 +60,8 @@ func available(action: String, cell: Vector2i) -> int:
 func full(logs: bool) -> bool:
 	return wood.stock>=rules.wood_capacity if logs else stock>=rules.house_capacity
 
-func issue(w, members: Array, action: String, target: Vector2i, fast: bool, outside: bool, copying := false) -> String:
-	if full(action in wood.JOBS):
+func issue(w, members: Array, action: String, target: Vector2i, fast: bool, outside: bool, copying := false, settings := {}) -> String:
+	if full(action in wood.JOBS) and not w.logistics.has_room(w):
 		return "Дом заполнен"
 	if not outside and (not w.plot.has_point(target) or members.any(func(p): return not w.plot.has_point(p.cell))):
 		return "Нужно разрешение на выход за границу"
@@ -65,11 +73,40 @@ func issue(w, members: Array, action: String, target: Vector2i, fast: bool, outs
 		if action=="logs":
 			return "На земле нет брёвен"
 		return "На земле нет ягод" if action=="carry" else "Ягоды ещё не созрели"
-	var zone := make_zone(target,outside)
+	var config: Dictionary = w.logistics.draft(w,action,target) if settings.is_empty() else settings.duplicate(true)
+	config.outside = outside
+	config.action = action
+	if not inside(w,config,target):
+		return "Цель за границей зоны"
+	config.porters = config.porters.filter(func(id): return members.any(func(p): return p.uid==id))
+	if action not in ["logs","carry"] and config.porters.size()==members.size():
+		return "Оставьте хотя бы одного добытчика"
+	var old_team: Array = w.residents.filter(func(p): return config.id!=0 and p.zone.get("id",-1)==config.id)
+	if config.id:
+		for p in w.residents:
+			if p.replacement.get("area",{}).get("id",-1)==config.id:
+				p.replacement.clear()
+		if not old_team.is_empty():
+			# До окончания старой работы сохраняем прежние границы отдельно.
+			w.logistics.serial += 1
+			for p in old_team:
+				p.zone.id = w.logistics.serial
+				p.zone.permanent = false
+			w.logistics.saved.erase(config.id)
+	var zone: Dictionary = w.logistics.start(w,config)
+	var haul := "logs" if action in wood.JOBS else "carry"
+	for p in old_team:
+		if p not in members:
+			p.mimic = false
+			p.stop()
 	for p in members:
 		p.mimic = copying
-		p.assign(action,target,target,fast,zone)
-	log_event(w,TITLES[action]+"  ·  ×%d" % members.size())
+		var job := haul if p.uid in zone.porters else action
+		if p in old_team and p.order==job and p.zone.action==action:
+			p.set_order(job,target,target,fast,zone)
+		else:
+			p.assign(job,target,target,fast,zone)
+	log_event(w,"%s  ·  %s  ·  ×%d" % [zone.name,TITLES[action],members.size()],"Приказы")
 	return ""
 
 func working(p: Resident) -> bool:
@@ -80,9 +117,9 @@ func can_act(p: Resident) -> bool:
 
 # Куст непроходим. Подходить к нему и к кучке можно с любой стороны.
 # Для дома годятся клетки по внешнему периметру фундамента.
-func approach(w, p: Resident, cell: Vector2i, home: bool) -> Dictionary:
+func approach(w, p: Resident, cell: Vector2i, home: bool, area := {}) -> Dictionary:
 	var radius: int = w.buildings.house.radius+1 if home else 1
-	var restricted: bool = not p.zone.is_empty() and not p.zone.outside
+	var restricted: bool = not area.outside if not area.is_empty() else not p.zone.is_empty() and not p.zone.outside
 	if w.March.distance(p.cell,cell)<=radius and (not home or w.plot.has_point(p.cell)):
 		return {"path":[],"goal":p.cell,"anchor":cell}
 	var cells: Array[Vector2i] = []
@@ -120,15 +157,40 @@ func sources(action: String, zone: Dictionary, w) -> Array:
 
 func candidates(w, p: Resident) -> Array:
 	var result := sources(p.order,p.zone,w)
-	result.sort_custom(func(a,b): return p.cell.distance_squared_to(a)<p.cell.distance_squared_to(b))
+	var separate: bool = w.logistics.has_porter(w,p)
+	if separate:
+		result = result.filter(func(cell): return w.can_work(p.order,cell))
+	var scores := {}
+	var pile := wood.ground if p.order in wood.JOBS else ground
+	for cell in result:
+		var score := p.cell.distance_to(cell)
+		if not separate and pile.has(cell):
+			score -= p.load_limit()*0.5
+		elif p.order in wood.JOBS and wood.trees.has(cell) and wood.tool_for(p,wood.trees[cell].stage)=="":
+			score += p.cell.distance_to(w.placed.house)
+		for other in w.residents:
+			if not w.logistics.same_team(p,other) or other.target!=cell or other.delivering or other.fetching or other.recovering:
+				continue
+			if other.order!=p.order:
+				continue
+			var own := p.cell.distance_to(cell)+float(p.fatigue())-p.stats[0]*0.1
+			var rival: float = other.cell.distance_to(cell)+float(other.fatigue())-other.stats[0]*0.1
+			if rival<own or (rival==own and other.uid<p.uid):
+				score += p.zone.radius
+		if cell==p.target:
+			score -= p.zone.radius*0.5
+		scores[cell] = score
+	result.sort_custom(func(a,b): return scores[a]<scores[b])
 	if p.mimic and p.finish_source and p.target not in result:
 		return []
-	if p.target in result:
+	if p.target in result and (p.finish_source or p.mimic or w.March.distance(p.cell,p.target)<=1 or not w.residents.any(func(other): return w.logistics.same_team(p,other) and other.order==p.order)):
 		result.erase(p.target)
 		result.push_front(p.target)
 	return result
 
 func path_for(w, p: Resident) -> Dictionary:
+	if p.delivering and full(p.logs) and p.order!="home" and w.logistics.has_room(w):
+		return w.logistics.yard_route(w,p)
 	if p.delivering or p.fetching:
 		return approach(w,p,w.placed.house,true)
 	for cell in candidates(w,p):
@@ -149,25 +211,36 @@ func spend(p, cost: int) -> bool:
 	p.activity = maxi(1,p.activity)
 	return true
 
-func unload(w, p: Resident):
+func unload(w, p: Resident, destination: Vector2i):
+	var yard: bool = w.logistics.yards.has(destination)
 	var room: int = rules.wood_capacity-wood.stock if p.logs else rules.house_capacity-stock
+	if yard:
+		room = w.logistics.room(w,destination)
 	var amount := mini(p.cargo,room)
-	if p.logs:
+	if yard:
+		w.logistics.yards[destination]["logs" if p.logs else "berries"] += amount
+	elif p.logs:
 		wood.stock += amount
 	else:
 		stock += amount
 	p.cargo -= amount
 	if amount>0:
-		log_event(w,"%s  ·  %s +%d" % [p.first_name,"древесина" if p.logs else "в дом",amount])
+		w.logistics.record(p.zone,"deliver",amount)
+		log_event(w,"%s  ·  %s  ·  %s +%d" % [p.first_name,"площадка" if yard else "дом","брёвна" if p.logs else "ягоды",amount],"Доставка")
 	if p.cargo>0:
+		if p.order!="home" and w.logistics.has_room(w):
+			log_event(w,p.first_name+"  ·  остаток на площадку","Доставка")
+			return
 		var pile := wood.ground if p.logs else ground
 		pile[p.cell] = pile.get(p.cell,0)+p.cargo
-		log_event(w,"Дом полон  ·  оставлено %d" % p.cargo)
+		log_event(w,"Дом полон  ·  на земле %d" % p.cargo,"Проблемы")
 		p.cargo = 0
 	p.delivering = false
 	p.logs = false
 	p.harvesting = false
-	var filled := full(p.order in wood.JOBS)
+	var filled: bool = full(p.order in wood.JOBS) and not w.logistics.has_room(w)
+	if filled and p.order!="home":
+		log_event(w,p.first_name+"  ·  нет места для хранения","Проблемы")
 	if not p.replacement.is_empty() and (not p.finish_source or available(p.order,p.target)==0 or filled):
 		p.apply_replacement()
 	elif p.order=="home" or filled or (p.mimic and not p.finish_source):
@@ -179,6 +252,8 @@ func pick_up(w, p: Resident):
 	var count := mini(p.load_limit()-p.cargo,pile[p.target])
 	pile[p.target] -= count
 	p.cargo += count
+	if p.load_ratio()>1:
+		log_event(w,p.first_name+"  ·  перегруз %d %%" % roundi(p.load_ratio()*100),"Доставка")
 	if pile[p.target]==0:
 		pile.erase(p.target)
 	var far: bool = p.cell.distance_to(w.placed.house)>rules.delivery_distance
@@ -190,6 +265,10 @@ func gather(w, actor, cell: Vector2i) -> bool:
 	if ripe.get(cell,0)<=0 or not spend(actor,rules.gather_ap):
 		return false
 	var amount := mini(ripe[cell],rules.berry_batch)
+	if actor.kind!="lord":
+		if actor.zone.condition=="mine":
+			amount = mini(amount,actor.zone.limit-actor.zone.progress)
+		w.logistics.record(actor.zone,"mine",amount)
 	ripe[cell] -= amount
 	if ripe[cell]==0:
 		growth[cell] = 0
@@ -204,9 +283,16 @@ func end_work(p: Resident):
 		p.apply_replacement()
 
 func act_one(w, p: Resident) -> bool:
+	var zone := p.zone
+	var changed := do_work(w,p)
+	w.logistics.check_end(w,zone)
+	return changed
+
+func do_work(w, p: Resident) -> bool:
 	var logs := p.order in wood.JOBS
-	if full(logs) and p.cargo==0:
-		log_event(w,"Дом полон  ·  работа завершена")
+	p.waiting = false
+	if full(logs) and p.cargo==0 and not w.logistics.has_room(w):
+		log_event(w,"Нет места  ·  работа завершена","Проблемы")
 		end_work(p)
 		return false
 	if p.cargo>0 and (full(p.logs) or available(p.order,p.target)==0):
@@ -218,19 +304,23 @@ func act_one(w, p: Resident) -> bool:
 	var slot := path_for(w,p)
 	if slot.is_empty():
 		if not p.delivering and not p.fetching and candidates(w,p).is_empty():
-			log_event(w,p.first_name+"  ·  зона пуста")
+			if w.logistics.awaiting(w,p):
+				p.waiting = true
+				p.blocked = false
+				return false
+			log_event(w,p.first_name+"  ·  "+p.zone.name+"  ·  источники исчерпаны","Приказы")
 			end_work(p)
 		else:
 			if not p.blocked:
-				log_event(w,p.first_name+"  ·  нет прохода")
+				log_event(w,p.first_name+"  ·  нет прохода","Проблемы")
 			p.blocked = true
 		return false
 	p.blocked = false
 	if not p.delivering and not p.fetching:
 		p.target = slot.anchor
-		if logs and not wood.ground.has(p.target) and wood.tool_for(p,wood.trees[p.target].stage)=="":
+		if logs and (not wood.ground.has(p.target) or w.logistics.has_porter(w,p)) and wood.tool_for(p,wood.trees[p.target].stage)=="":
 			if wood.axes<=0:
-				log_event(w,p.first_name+"  ·  нет топора")
+				log_event(w,p.first_name+"  ·  нет топора","Проблемы")
 				end_work(p)
 				return false
 			p.fetching = true
@@ -248,17 +338,17 @@ func act_one(w, p: Resident) -> bool:
 	if p.delivering:
 		if not spend(p,rules.unload_ap):
 			return false
-		unload(w,p)
+		unload(w,p,slot.anchor)
 	elif p.fetching:
 		if wood.axes<=0:
-			log_event(w,p.first_name+"  ·  нет топора")
+			log_event(w,p.first_name+"  ·  нет топора","Проблемы")
 			end_work(p)
 			return false
 		if not spend(p,rules.pickup_ap):
 			return false
 		wood.equip(w,p)
 		p.fetching = false
-	elif (wood.ground if logs else ground).has(p.target):
+	elif (wood.ground if logs else ground).has(p.target) and not w.logistics.has_porter(w,p):
 		if not spend(p,rules.pickup_ap):
 			return false
 		p.cutting = ""
@@ -266,7 +356,7 @@ func act_one(w, p: Resident) -> bool:
 	elif logs:
 		if p.energy<rules.cut_energy or p.fatigue()>=3:
 			p.recovering = true
-			log_event(w,p.first_name+"  ·  отдых")
+			log_event(w,p.first_name+"  ·  отдых","Жители")
 			return false
 		if not wood.strike(w,p,p.target):
 			return false

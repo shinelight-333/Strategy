@@ -57,31 +57,54 @@ func draw_routes():
 
 func draw_zone(zone: Dictionary):
 	var r: int = zone.radius
-	for x in range(-r,r+1):
-		for y in range(-r,r+1):
-			var cell: Vector2i = zone.center+Vector2i(x,y)
+	var tint: Color = world.logistics.COLORS[zone.color]
+	var area: Rect2i = zone.bounds if zone.bounds.has_area() else Rect2i(zone.center-Vector2i.ONE*r,Vector2i.ONE*(2*r+1))
+	for x in range(area.position.x,area.end.x):
+		for y in range(area.position.y,area.end.y):
+			var cell := Vector2i(x,y)
 			if not world.MAP.has_point(cell) or not world.food.inside(world,zone,cell):
 				continue
 			var point := iso(cell)
-			diamond(point,TILE,Color("ffb42123"),Color("ffdc702f"))
+			diamond(point,TILE,Color(tint,0.15),Color(tint,0.21))
 			for dir in [Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]:
 				if not world.MAP.has_point(cell+dir) or not world.food.inside(world,zone,cell+dir):
 					var edge := point+iso(dir)*0.5
 					var side := Vector2(1,-1) if dir.x else Vector2.ONE
-					draw_line(edge-side*TILE*0.5,edge+side*TILE*0.5,GOLD,2.4,true)
-	diamond(iso(zone.center),TILE,Color("ffdb5533"),GOLD,3)
+					draw_line(edge-side*TILE*0.5,edge+side*TILE*0.5,tint,2.4,true)
+	var mark := iso(area.get_center())
+	diamond(mark,TILE,Color(tint,0.2),tint,3)
+	label(mark-Vector2(0,39),zone.name,18,tint,true,true)
+
+func draw_yards():
+	for cell in world.logistics.yards:
+		var yard: Dictionary = world.logistics.yards[cell]
+		var pos := iso(cell)
+		diamond(pos,TILE,Color("734327"),GOLD,2)
+		for i in range(-1,2):
+			var v := Vector2(6,-3)*i
+			draw_line(pos+v-Vector2(13,6),pos+v+Vector2(13,6),Color("cc9054"),3)
+		draw_line(pos-Vector2(15,0),pos-Vector2(15,39),INK,4)
+		draw_colored_polygon(PackedVector2Array([pos+Vector2(-14,-38),pos+Vector2(12,-32),pos+Vector2(-14,-23)]),ICE)
+		if yard.logs:
+			wood_icon(pos+Vector2(-3,-8),0.94)
+		if yard.berries:
+			supply_icon(0,pos+Vector2(7,3),23)
+		label(pos+Vector2(0,27),"%d/%d" % [yard.berries+yard.logs,world.rules.yard_capacity],15,GOLD,true,true)
 
 func draw_supplies():
 	var food = world.food
 	var hover: Vector2i = game.resource_at()
 	if game.zone_open:
-		draw_zone(food.make_zone(game.zone_center,game.allow_outside))
-	elif game.selected and not game.details and not game.results:
-		var zones := []
-		for p in game.members:
-			if not p.zone.is_empty() and p.zone not in zones:
-				zones.append(p.zone)
-				draw_zone(p.zone)
+		draw_zone(game.draft)
+		if game.outlining:
+			diamond(iso(game.cursor_cell()),TILE,Color(ICE,0.24),ICE,3)
+	elif game.overlay=="yard":
+		diamond(Vector2.ZERO,TILE*world.plot.size.x,Color(ICE,0.1),ICE,2)
+		diamond(iso(game.cursor_cell()),TILE,Color(GOLD,0.6),GOLD,3)
+	elif not game.details and not game.results and (game.selected or game.show_zones):
+		for zone in world.logistics.zones(world).values():
+			if zone.visible and (game.show_zones or game.members.any(func(p): return is_same(p.zone,zone))):
+				draw_zone(zone)
 	var offsets := [Vector2(-16,-11),Vector2(-5,-19),Vector2(9,-24),Vector2(18,-12),Vector2(2,-6)]
 	for cell in food.ripe:
 		var pos := iso(cell)
@@ -193,6 +216,7 @@ func _draw():
 	if not game.route.is_empty():
 		diamond(iso(game.route.back()),TILE,Color.TRANSPARENT,GOLD,2)
 	draw_routes()
+	draw_yards()
 	var order: Array = world.placed.keys()
 	order.sort_custom(func(a,b): return iso(world.placed[a]).y < iso(world.placed[b]).y)
 	for id in order:
@@ -267,6 +291,8 @@ func draw_resident(person):
 		label(pos+Vector2(19,-61),"Z",17,GOLD,true,true)
 	elif person.cutting!="" and person.axe>0:
 		axe_icon(pos+Vector2(-20,-47),1.15)
+	if person.load_ratio()>1:
+		label(pos+Vector2(26,-58),"!",25,Color("ff8768"),true,true)
 func draw_names(people: Array):
 	var taken := [Rect2(hero_pos-Vector2(39,155),Vector2(78,163))]
 	var hover = game.person_at(game.pointer) if game.over_field() and not game.details else null

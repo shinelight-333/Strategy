@@ -15,6 +15,16 @@ var arrivals := []
 var targeting := false
 var work_mode := ""
 var zone_open := false
+var draft := {}
+var crew := []
+var overlay := ""
+var show_zones := false
+var corner = null
+var outlining := false
+var naming := false
+var zone_focus := Vector2.ZERO
+var editor_zoom := 0.85
+var disabled_categories := []
 var zone_center := Vector2i.ZERO
 var allow_outside := false
 var journal_folded := false
@@ -134,14 +144,17 @@ func _draw():
 			label(Vector2(360,y),"Дом  %d / %d" % [stock,cap],14,RED if stock>=cap else GOLD)
 			label(Vector2(475,y),"У жителей  %d" % world.carried(logs),14)
 			label(Vector2(595,y),"На земле  %d" % world.food.on_ground(logs),14,MUTED)
+			label(Vector2(701,y),"Площадки  %d" % world.logistics.stored(logs),14,ICE)
 	if world.dome_end > 0:
 		var left := world.dome_end-world.elapsed()
-		label(Vector2(725,30),"Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60],18,ICE)
+		label(Vector2(827,30),"Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60],17,ICE)
 	else:
-		label(Vector2(725,30),"Защита истекла" if world.dome_end == 0 else "Купол не установлен",18,MUTED)
+		label(Vector2(827,30),"Защита истекла" if world.dome_end == 0 else "Купол не установлен",17,MUTED)
 	label(Vector2(1030,30),"Ход  %d" % (world.turn+1),18)
 	draw_circle(Vector2(1197,24),9,GOLD)
 	label(Vector2(1220,31),"День %d     %02d:%02d" % [1+int(mins/1440.0),int(mins/60.0)%24,mins%60],21,GOLD)
+	if zone_open or overlay=="yard":
+		return
 	panel(Rect2(0,660,276,150))
 	minimap()
 	panel(Rect2(276,660,571,150))
@@ -213,6 +226,8 @@ func minimap():
 	for id in world.placed:
 		if id != "dome" or world.dome_end > 0:
 			diamond(mid+iso(world.placed[id])*factor,Vector2(4,4),Color.WHITE)
+	for cell in world.logistics.yards:
+		diamond(mid+iso(cell)*factor,Vector2(4,3),GOLD)
 	if arrival < 0:
 		for person in world.residents:
 			draw_circle(mid+iso(person.cell)*factor,3,Color.WHITE if person in members else ICE)

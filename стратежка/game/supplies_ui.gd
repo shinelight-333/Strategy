@@ -4,15 +4,13 @@ const LEAF := Color("a1e675")
 
 func _draw():
 	super()
-	if modal or details or results or arrival>=0 or context.has_area():
+	if modal or details or results or arrival>=0 or context.has_area() or overlay!="":
 		return
 	if object_open:
 		buttons.clear()
 		object_panel()
 		return
 	if zone_open:
-		buttons.clear()
-		zone_panel()
 		return
 	if not world.residents.is_empty():
 		draw_journal()
@@ -30,14 +28,24 @@ func draw_journal():
 	if journal_folded:
 		rect = Rect2(9,field_bottom()-47,181,39)
 	panel(rect)
-	buttons["journal"] = rect
+	buttons["journal"] = Rect2(rect.position+Vector2(rect.size.x-72,0),Vector2(72,39))
+	buttons["history"] = Rect2(rect.position,rect.size-Vector2(72,0))
 	supply_icon(3,rect.position+Vector2(28,36),32)
-	label(rect.position+Vector2(51,27),"Журнал",18,GOLD)
+	label(rect.position+Vector2(51,27),"Журнал  K" if not journal_folded else "Журнал",17,GOLD)
 	label(rect.position+Vector2(rect.size.x-66,26),"J    +" if journal_folded else "J    −",16,ICE)
 	if not journal_folded:
 		draw_line(rect.position+Vector2(15,38),rect.position+Vector2(287,38),FRAME)
-		for i in mini(2,world.food.journal.size()):
-			label(rect.position+Vector2(15,62+24*i),world.food.journal[i],15,PALE if i==0 else MUTED)
+		var i := 0
+		for entry in world.food.history:
+			if entry.category in disabled_categories:
+				continue
+			var line: String = entry.clock+"   "+entry.text
+			while ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>273:
+				line = line.left(line.length()-2).strip_edges()+"…"
+			label(rect.position+Vector2(15,62+24*i),line,15,PALE if i==0 else MUTED)
+			i += 1
+			if i==2:
+				break
 
 func tooltip(cell: Vector2i, expanded: bool):
 	var food := world.food
@@ -68,42 +76,7 @@ func tooltip(cell: Vector2i, expanded: bool):
 	label(pos+Vector2(18,186),state if bush else "C   Перенести домой",15,LEAF)
 	label(pos+Vector2(18,211),"В пределах владения" if world.plot.has_point(cell) else "За границей владения",15,GOLD)
 
-func zone_panel():
-	var zone := world.food.make_zone(zone_center,allow_outside)
-	var count := 0
-	var amount := 0
-	for cell in world.food.sources(work_mode,zone,world):
-		count += 1
-		amount += world.food.available(work_mode,cell)
-	var required := not world.plot.has_point(zone_center) or members.any(func(p): return not world.plot.has_point(p.cell))
-	var allowed := allow_outside or not required
-	var box := Rect2(1031,58,397,453)
-	panel(box)
-	label(Vector2(1055,100),"Рабочая зона",26,GOLD)
-	button("zone_cancel",Rect2(1369,75,39,35),"×")
-	draw_rect(Rect2(1053,121,353,62),Color("0f334c"))
-	if work_mode in world.wood.JOBS:
-		axe_icon(Vector2(1089,152),1.6)
-	else:
-		supply_icon(0 if work_mode=="gather" else 1,Vector2(1089,178),52)
-	label(Vector2(1130,147),world.food.TITLES[work_mode],19,PALE)
-	label(Vector2(1130,170),"Временная   ·   радиус %d м" % zone.radius,15,ICE)
-	var totals := "Целей   %d    ·    Древесина от %d" if work_mode in world.wood.JOBS else "Участков с ягодами   %d    ·    Ягод   %d"
-	label(Vector2(1056,217),totals % [count,amount],17)
-	label(Vector2(1056,252),"Работники    ·    %d" % members.size(),18,GOLD)
-	for i in mini(6,members.size()):
-		var p = members[i]
-		p.profession.art.portrait(self,p.look,Vector2(1081+i*51,290),43)
-	if members.size()>6:
-		label(Vector2(1360,297),"+%d" % (members.size()-6),17,GOLD)
-	button("outside",Rect2(1055,330,348,40),"✓   Выход за границу разрешён" if allow_outside else "□   Разрешить выход за границу",allow_outside)
-	var help := "Только внутри владения" if not allow_outside else "Разрешение только для этой зоны"
-	if not allowed:
-		help = "Цель или работник за границей"
-	if timeout>0:
-		help = notice
-	draw_multiline_string(ThemeDB.fallback_font,Vector2(1057,398),help,HORIZONTAL_ALIGNMENT_LEFT,345,15,2,RED if not allowed or timeout>0 else MUTED)
-	button("zone_apply",Rect2(1055,436,348,51),"Применить    ·    Enter",true,allowed)
+
 
 func wood_info(cell: Vector2i):
 	var pos := (pointer+Vector2(-325 if pointer.x>745 else 34,-140)).clamp(Vector2(6,54),Vector2(1124,field_bottom()-240))

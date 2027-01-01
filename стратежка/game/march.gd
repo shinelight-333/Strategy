@@ -112,7 +112,7 @@ static func plan(w, members: Array, action: String, target: Vector2i) -> Diction
 		slots[p] = slot
 	return slots
 
-static func issue(w, members: Array, action: String, target: Vector2i, running: bool, outside: bool) -> String:
+static func issue(w, members: Array, action: String, target: Vector2i, running: bool, outside: bool, settings := {}) -> String:
 	var repeat_lord := action=="repeat"
 	if repeat_lord:
 		action = "follow"
@@ -126,7 +126,7 @@ static func issue(w, members: Array, action: String, target: Vector2i, running: 
 		if p.cell.distance_squared_to(w.lord.cell)>w.rules.horn_range*w.rules.horn_range:
 			return "%s не слышит рог. Подведите лорда ближе" % p.first_name
 	if action in w.food.WORK:
-		return w.food.issue(w,members,action,target,running,outside)
+		return w.food.issue(w,members,action,target,running,outside,false,settings)
 	var slots := {}
 	if action in TRAVEL:
 		slots = plan(w,members,action,target)
@@ -149,7 +149,7 @@ static func moving(p: Resident) -> bool:
 static func take_step(w, p: Resident, next: Vector2i) -> bool:
 	if p.needs_break(p.energy,p.sprint):
 		p.recovering = true
-		w.food.log_event(w,p.first_name+"  ·  отдых")
+		w.food.log_event(w,p.first_name+"  ·  отдых","Жители")
 		return false
 	var origin := p.cell
 	w.paths.set_point_solid(p.cell,false)

@@ -22,6 +22,7 @@ var blocked := false
 var cargo := 0
 var logs := false
 var fetching := false
+var waiting := false
 var mimic := false
 var cutting := ""
 var zone := {}
@@ -35,6 +36,8 @@ var task: String:
 			return "Отдыхает"
 		if blocked:
 			return "Ждёт прохода"
+		if waiting:
+			return "Ждёт добычу"
 		if delivering:
 			return "Несёт брёвна" if logs else "Несёт ягоды"
 		if fetching:
@@ -65,7 +68,8 @@ func unit_weight() -> float:
 	return rules.log_weight if wood_load() else rules.berry_weight
 
 func load_limit() -> int:
-	return floori(capacity()/unit_weight())
+	var extra: int = rules.overload_percent if zone.get("overload",false) else 0
+	return floori(capacity()*(100+extra)/(100*unit_weight()))
 
 func load_ratio() -> float:
 	return cargo*unit_weight()/capacity() if cargo else 0.0
@@ -88,6 +92,7 @@ func set_order(action: String, anchor: Vector2i, goal: Vector2i, running: bool, 
 	finish_source = false
 	delivering = cargo>0 and action in ["home","gather","carry","chop","logs","root"]
 	fetching = false
+	waiting = false
 	cutting = ""
 	order = action
 	target = anchor

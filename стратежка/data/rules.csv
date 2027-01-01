@@ -63,3 +63,15 @@ tree_regrow,288
 tree_spread,576
 tree_seeds,4
 debug_wood,10
+overload_percent,25
+yard_capacity,60
+spoil_percent,25
+berries_ground_turns,144
+berries_yard_turns,288
+berries_house_turns,864
+berries_cargo_turns,288
+logs_ground_turns,1440
+logs_yard_turns,2880
+logs_house_turns,8640
+logs_cargo_turns,2880
+history_limit,500

@@ -22,6 +22,11 @@ func clear_orders_ui():
 	targeting = false
 	work_mode = ""
 	zone_open = false
+	draft = {}
+	crew = []
+	naming = false
+	corner = null
+	outlining = false
 	allow_outside = false
 	preview.clear()
 	preview_key.clear()
@@ -164,21 +169,74 @@ func inspect_zone(cell: Vector2i):
 		say("Выберите ягоды или брёвна на земле" if work_mode=="carry" else "На кусте нет спелых ягод")
 		return
 	zone_center = cell
+	draft = world.logistics.draft(world,work_mode,cell)
+	zone_focus = iso(cell)
+	editor_zoom = 0.85
+	crew = members.duplicate()
 	zone_open = true
 	dragging = false
 	timeout = 0
 	buttons.clear()
 
 func confirm_zone():
-	var error := world.issue(members,work_mode,zone_center,sprint,allow_outside)
+	draft.outside = allow_outside
+	if world.logistics.update_display(world,draft,crew):
+		choose(crew)
+		say("Зона обновлена   ·   Приказ продолжается")
+		return
+	if not draft.bounds.has_area() and not allow_outside and not world.plot.has_point(zone_center):
+		say("Нужно разрешение на выход за границу")
+		return
+	var source = first_source()
+	if source==null:
+		say("Нет подходящей цели в границах зоны")
+		return
+	var error := world.issue(crew,work_mode,source,sprint,allow_outside,draft)
 	if error!="":
 		say(error)
 		return
-	clear_orders_ui()
+	choose(crew)
 	lock_camera = false
 	say("Приказ принят    ·    Пробел — следующий ход")
 
+func first_source():
+	if not draft.bounds.has_area() and not allow_outside and not world.plot.has_point(zone_center):
+		return null
+	var options := world.food.sources(work_mode,draft,world)
+	if work_mode not in ["logs","carry"]:
+		options = options.filter(func(cell): return world.can_work(work_mode,cell))
+	if zone_center in options:
+		return zone_center
+	if not options.is_empty():
+		options.sort_custom(func(a,b): return zone_center.distance_squared_to(a)<zone_center.distance_squared_to(b))
+		return options[0]
+	return null
+
 func refresh_preview():
+	if zone_open:
+		var source = first_source()
+		var stamp := ["zone",source,allow_outside,crew.duplicate(),draft.porters.duplicate(),work_mode]
+		if preview_key==stamp:
+			return
+		preview_key = stamp
+		preview.clear()
+		preview_text = ""
+		if source==null:
+			return
+		var longest := -1
+		for p in crew:
+			if p.uid in draft.porters:
+				continue
+			var tool: bool = work_mode in ["chop","root"] and world.wood.tool_for(p,world.wood.trees[source].stage)==""
+			var slot := world.food.approach(world,p,world.placed.house if tool else source,tool,draft)
+			if slot.is_empty():
+				continue
+			preview[p] = slot
+			var count: int = slot.path.size()
+			if count>longest:
+				longest = count
+				preview_text = ("За топором   ·   " if tool else "До цели   ·   ")+travel_estimate(p,count,sprint)
+		return
 	if not selected or details or results:
 		return
 	var key := [targeting,cursor_cell() if targeting else null,world.turn,sprint,over_field() if targeting else false]
@@ -220,7 +278,7 @@ func refresh_preview():
 
 func _draw():
 	super()
-	if results or details or modal or arrival>=0 or world.residents.is_empty():
+	if results or details or modal or arrival>=0 or world.residents.is_empty() or zone_open or overlay=="yard":
 		return
 	if boxing:
 		var rect := Rect2(box_start,pointer-box_start).abs()
