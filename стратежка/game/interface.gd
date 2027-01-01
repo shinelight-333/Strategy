@@ -35,6 +35,7 @@ var context := Rect2()
 var menu_target := Vector2i.ZERO
 var menu_move := Vector2i.ZERO
 var object_open := false
+var object_selected := false
 var auto_goal := ""
 var folded := false
 var results := false
@@ -54,6 +55,47 @@ var timeout := 0.0
 var dev := false
 var pointer := Vector2.ZERO
 var field
+var ui_options := world.table("interface")
+var ui := default_ui()
+var desk := ""
+var small_map
+var big_map
+var panel_buttons := {}
+var saved_pointer := Vector2.ZERO
+var lord_rect := Rect2()
+
+func default_ui() -> Dictionary:
+	var result := {}
+	for row in ui_options.values():
+		result[row.id] = row.value
+	return result
+
+func ui_scale(id: String) -> float:
+	return ui[id]/100.0
+
+func bottom_edge() -> int:
+	return 810-roundi(150*maxf(ui_scale("info"),maxf(ui_scale("mini"),ui_scale("actions"))))
+
+func top_edge() -> int:
+	return roundi(48*ui_scale("header"))
+
+# Рисование, наведение и нажатие используют одно преобразование панели.
+func start_panel(id: String, anchor: Vector2, shift := Vector2.ZERO):
+	var factor := ui_scale(id)
+	panel_transform = Transform2D(0,Vector2.ONE*factor,0,anchor*(1-factor)+shift)
+	draw_set_transform_matrix(panel_transform)
+	saved_pointer = pointer
+	pointer = panel_transform.affine_inverse()*pointer
+	panel_buttons = buttons
+	buttons = {}
+
+func end_panel():
+	for id in buttons:
+		panel_buttons[id] = panel_transform*buttons[id]
+	buttons = panel_buttons
+	pointer = saved_pointer
+	panel_transform = Transform2D.IDENTITY
+	draw_set_transform_matrix(panel_transform)
 
 func cursor_cell() -> Vector2i:
 	return unproject(field.to_local(pointer))
@@ -89,11 +131,11 @@ func resource_at() -> Vector2i:
 
 func field_bottom() -> int:
 	if world.residents.is_empty() or results or details or arrival >= 0:
-		return 660
-	return 619 if folded else 522
+		return bottom_edge()
+	return bottom_edge()-roundi((41 if folded else 138)*ui_scale("roster"))
 
 func over_field() -> bool:
-	return pointer.y > 48 and pointer.y < field_bottom() and pointer.x >= 0 and pointer.x < SIZE.x
+	return pointer.y > top_edge() and pointer.y < field_bottom() and pointer.x >= 0 and pointer.x < SIZE.x
 
 func panel(rect: Rect2):
 	draw_rect(rect,NAVY)
@@ -120,53 +162,43 @@ func _draw():
 	if modal:
 		awakening()
 		return
-	var mins: int = world.rules.start_minutes + world.elapsed()
-	panel(Rect2(0,0,1440,48))
-	diamond(Vector2(30,24),Vector2(8,12),GOLD)
-	var status := "Лесная поляна"
-	if world.placed.has("house"):
-		status = "Владение   /   " + world.ranks.wood.title + " ранг"
-	if world.residents.is_empty() or arrival >= 0:
-		label(Vector2(52,31),status,19,GOLD)
-		label(Vector2(402,30),"Ядро   %d       Свитки   %d" % [world.inventory.count("core"),world.buildings.size()-world.placed.size()],18)
-	else:
-		var idle := world.residents.filter(func(p): return p.order=="").size()
-		label(Vector2(48,21),"Владение",15,GOLD)
-		label(Vector2(48,39),world.ranks.wood.title+" ранг",13,MUTED)
-		label(Vector2(204,21),"Жители   %d" % world.residents.size(),15)
-		label(Vector2(204,39),"Свободны   %d" % idle,13,ICE)
-		supply_icon(2,Vector2(340,24),23)
-		wood_icon(Vector2(340,33),0.72)
-		for logs in [false,true]:
-			var y := 20+18*int(logs)
-			var stock := world.wood.stock if logs else world.food.stock
-			var cap: int = world.rules.wood_capacity if logs else world.rules.house_capacity
-			label(Vector2(360,y),"Дом  %d / %d" % [stock,cap],14,RED if stock>=cap else GOLD)
-			label(Vector2(475,y),"У жителей  %d" % world.carried(logs),14)
-			label(Vector2(595,y),"На земле  %d" % world.food.on_ground(logs),14,MUTED)
-			label(Vector2(701,y),"Площадки  %d" % world.logistics.stored(logs),14,ICE)
-	if world.dome_end > 0:
-		var left := world.dome_end-world.elapsed()
-		label(Vector2(827,30),"Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60],17,ICE)
-	else:
-		label(Vector2(827,30),"Защита истекла" if world.dome_end == 0 else "Купол не установлен",17,MUTED)
-	label(Vector2(1030,30),"Ход  %d" % (world.turn+1),18)
-	draw_circle(Vector2(1197,24),9,GOLD)
-	label(Vector2(1220,31),"День %d     %02d:%02d" % [1+int(mins/1440.0),int(mins/60.0)%24,mins%60],21,GOLD)
+	start_panel("header",Vector2(720,0))
+	header()
+	end_panel()
 	if zone_open or overlay=="yard":
 		return
+	start_panel("mini",Vector2(0,810))
 	panel(Rect2(0,660,276,150))
-	minimap()
+	button("atlas",Rect2(208,670,56,28),"N  +",desk=="map")
+	buttons["mini"] = Rect2(7,667,262,136)
+	end_panel()
+	var worker := selected!=null and not details
+	var resource := (object_selected or object_open) and not worker and not details and not results
+	start_panel("info",Vector2(561,810))
 	panel(Rect2(276,660,571,150))
-	draw_rect(Rect2(292,677,118,116),FRAME,false,1)
+	lord_rect = panel_transform*Rect2(292,677,118,116)
+	draw_rect(Rect2(292,677,118,116),ICE if worker else FRAME,false,1)
 	sprite(PORTRAIT,Vector2(351,792),116)
-	panel(Rect2(847,660,593,150))
-	if selected and not details:
+	if resource:
+		buttons["resource_object_close"] = Rect2(292,677,118,116)
+		call("resource_panel")
+	elif worker:
 		buttons["lord"] = Rect2(292,677,118,116)
-		draw_rect(buttons.lord,ICE,false,2)
 		worker_panel()
 	else:
 		lord_panel()
+	end_panel()
+	start_panel("actions",Vector2(1440,810))
+	panel(Rect2(847,660,593,150))
+	if resource:
+		call("resource_actions")
+	elif worker:
+		worker_actions()
+	else:
+		lord_actions()
+	end_panel()
+	if not resource and not worker and arrival<0 and not results and not details and desk=="":
+		hint()
 	if dev and not details and not results and arrival < 0:
 		panel(Rect2(10,60,355,112))
 		label(Vector2(24,87),"Разработка   ·   %d FPS" % Engine.get_frames_per_second(),17,GOLD)
@@ -177,6 +209,9 @@ func _draw():
 func worker_panel():
 	pass
 
+func worker_actions():
+	pass
+
 func lord_panel():
 	var lord := world.lord
 	label(Vector2(427,691),"Лорд",22,GOLD)
@@ -185,6 +220,8 @@ func lord_panel():
 	bar(736,lord.energy,lord.max_energy,Color("37bcf0"),"Силы")
 	label(Vector2(427,789),"ОД на ход   %d       Круг %d   ·   %d ОД" % [lord.ap,lord.round_number,lord.round_ap],17,ICE)
 	label(Vector2(712,690),["Бодрый","В норме","Уставший","Измотан","Истощён"][lord.fatigue()],15)
+
+func lord_actions():
 	for i in world.buildings.size():
 		if not world.residents.is_empty():
 			break
@@ -207,8 +244,6 @@ func lord_panel():
 	button("view",Rect2(991,774,206,25),"К лорду   Tab" if territory else "Обзор из дома   Tab",territory, world.placed.has("house"))
 	button("bag",Rect2(1207,774,152,25),"Инвентарь   E")
 	label(Vector2(1390,792),["−","1×","+"][zoom],16,ICE,true)
-	if arrival < 0 and not results and not details:
-		hint()
 
 func bar(y: int, amount: int, limit: int, color: Color, title: String):
 	label(Vector2(427,y+13),title,16)
@@ -218,25 +253,63 @@ func bar(y: int, amount: int, limit: int, color: Color, title: String):
 		draw_line(Vector2(522+i*19.4,y),Vector2(522+i*19.4,y+15),Color("07172888"),1)
 	label(Vector2(733,y+13),"%d / %d" % [amount,limit],16)
 
-func minimap():
-	var mid := Vector2(138,736)
-	var factor := 0.078
-	diamond(mid,TILE*65*factor,Color("447d56"))
-	for cell in world.objects:
-		var color := Color("54d0fa") if world.objects[cell]=="~" else Color("195446")
-		draw_circle(mid+iso(cell)*factor,2.4,color)
-	diamond(mid,TILE*world.plot.size.x*factor,Color("adce6244"),ICE)
-	for id in world.placed:
-		if id != "dome" or world.dome_end > 0:
-			diamond(mid+iso(world.placed[id])*factor,Vector2(4,4),Color.WHITE)
-	for cell in world.logistics.yards:
-		diamond(mid+iso(cell)*factor,Vector2(4,3),GOLD)
-	if arrival < 0:
-		for person in world.residents:
-			draw_circle(mid+iso(person.cell)*factor,3,Color.WHITE if person in members else ICE)
-	draw_circle(mid+iso(world.lord.cell)*factor,4,GOLD)
-	var view := Rect2(mid+field.to_local(Vector2(0,48))*factor,Vector2(1440,field_bottom()-48)*factor/field.scale.x)
-	draw_rect(view,Color("ffffff88"),false,1)
+func header():
+	panel(Rect2(0,0,1440,48))
+	var mins: int = world.rules.start_minutes+world.elapsed()
+	var settled := world.placed.has("house")
+	var show_stock := settled and (not world.residents.is_empty() or world.placed.size()==world.buildings.size())
+	var x := 22
+	if ui.title or ui.rank:
+		diamond(Vector2(x,24),Vector2(7,10),GOLD)
+		if ui.title:
+			label(Vector2(x+16,21),"Владение" if settled else "Лесная поляна",15,GOLD)
+		if ui.rank:
+			label(Vector2(x+16,39),world.ranks.wood.title+" ранг",13,MUTED)
+		x += 148
+	if ui.people or ui.idle:
+		if ui.people:
+			label(Vector2(x,21),"Жители   %d" % world.residents.size(),15)
+		if ui.idle:
+			label(Vector2(x,39),"Свободны   %d" % world.residents.filter(func(p): return p.order=="").size(),14,ICE)
+		x += 122
+	if not show_stock:
+		label(Vector2(x+30,30),"Ядро   %d       Свитки   %d" % [world.inventory.count("core"),world.buildings.size()-world.placed.size()],18)
+	else:
+		var both: bool = ui.logs and ui.berries
+		for logs in [false,true]:
+			if not ui["logs" if logs else "berries"]:
+				continue
+			var y := (20+18*int(logs)) if both else 30
+			var stock := world.wood.stock if logs else world.food.stock
+			var cap: int = world.rules.wood_capacity if logs else world.rules.house_capacity
+			if logs:
+				wood_icon(Vector2(x+14,y-5),0.70)
+			else:
+				supply_icon(2,Vector2(x+14,y+3),22)
+			var empty: bool = ui.warning and stock==0
+			label(Vector2(x+33,y),("! " if empty else "")+"Дом  %d / %d" % [stock,cap],14,RED if empty or stock>=cap else GOLD)
+			label(Vector2(x+155,y),"У жителей  %d" % world.carried(logs),14)
+			label(Vector2(x+274,y),"На земле  %d" % world.food.on_ground(logs),14,MUTED)
+			label(Vector2(x+379,y),"Площадки  %d" % world.logistics.stored(logs),14,ICE)
+	if ui.dome:
+		var left := world.dome_end-world.elapsed()
+		var status := "Защита истекла" if world.dome_end==0 else "Купол не установлен"
+		if world.dome_end>0:
+			status = "Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60]
+		label(Vector2(801,30),status,16,ICE if world.dome_end>0 else MUTED)
+	if ui.turn:
+		label(Vector2(1005,30),"Ход  %d" % (world.turn+1),18)
+	if ui.day:
+		draw_circle(Vector2(1138,24),8,GOLD)
+		label(Vector2(1157,31),"День %d" % (1+int(mins/1440.0)),20,GOLD)
+	if ui.time:
+		label(Vector2(1280,31),"%02d:%02d" % [int(mins/60.0)%24,mins%60],20,GOLD)
+	button("settings",Rect2(1377,8,48,32),"",desk=="settings")
+	var pos := Vector2(1401,24)
+	draw_circle(pos,8,GOLD,false,4,true)
+	for i in 8:
+		var d := Vector2.from_angle(i*PI/4)
+		draw_line(pos+7*d,pos+13*d,GOLD,4,true)
 
 func hint():
 	if object_open:
@@ -253,7 +326,7 @@ func hint():
 			line = "%s   %d / %d    ·    Топор   %d / %d" % [world.wood.STAGES[t.stage],t.done,t.data[t.stage],world.lord.axe,world.wood.tools.axe.durability]
 		line += "     ·     Esc или ПКМ   Прервать"
 	if territory:
-		line = "Средняя кнопка   Переместить камеру       Tab   К лорду"
+		line = "Мини-карта или средняя кнопка   ·   Сдвиг камеры       Tab   К лорду"
 	if not route.is_empty():
 		line = "%s     ·     ПКМ   Остановиться" % travel_estimate(world.lord,route.size(),running)
 	if build != "":
@@ -272,7 +345,7 @@ func hint():
 	if line != "":
 		draw_rect(Rect2(355,y,730,38),Color("07172bdb"))
 		label(Vector2(720,y+25),line,17,GOLD if timeout>0 else PALE,true)
-	if Input.is_physical_key_pressed(KEY_I) or Rect2(292,677,118,116).has_point(pointer):
+	if Input.is_physical_key_pressed(KEY_I) or lord_rect.has_point(pointer):
 		draw_set_transform(Vector2(0,field_bottom()-660))
 		panel(Rect2(278,390,566,216))
 		var t := world.lord.talent

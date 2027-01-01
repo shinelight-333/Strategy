@@ -301,12 +301,55 @@ func draw_resident(person):
 		wood_icon(pos+Vector2(-10,-25-bob),1.2)
 	elif person.cargo>0:
 		supply_icon(0,pos+Vector2(-13,-12-bob),30)
-	elif person.recovering or person.order=="rest":
+	elif game.ui.fatigue and (person.recovering or person.order=="rest"):
 		label(pos+Vector2(19,-61),"Z",17,GOLD,true,true)
 	elif person.cutting!="" and person.axe>0:
 		axe_icon(pos+Vector2(-20,-47),1.15)
-	if person.load_ratio()>1:
+	if game.ui.load and person.load_ratio()>1:
 		label(pos+Vector2(26,-58),"!",25,Color("ff8768"),true,true)
+
+func group_text(person) -> String:
+	var numbers := PackedStringArray()
+	if game.ui.group:
+		for n in world.groups:
+			if person.uid in world.groups[n]:
+				numbers.append(str(n))
+	return " ".join(numbers) if numbers.size()<=4 else numbers[0]+" +"+str(numbers.size()-1)
+
+func work_ratio(cell: Vector2i) -> float:
+	if world.wood.trees.has(cell):
+		var tree: Dictionary = world.wood.trees[cell]
+		return float(tree.done)/tree.data[tree.stage]
+	if world.food.ripe.has(cell):
+		return 1.0-float(world.food.ripe[cell])/world.rules.berry_max
+	return 0.0
+
+func work_bar(head: Vector2,cell: Vector2i):
+	if game.ui.progress:
+		draw_rect(Rect2(head+Vector2(-27,4),Vector2(54,6)),INK)
+		draw_rect(Rect2(head+Vector2(-25,5),Vector2(50*work_ratio(cell),4)),ICE)
+
+func status_lines(p) -> Array:
+	var rows := []
+	var ui: Dictionary = game.ui
+	var group := group_text(p)
+	var name_text: String = p.first_name if ui.name else ""
+	if group!="":
+		name_text += "  №"+group
+	if name_text!="":
+		rows.append(name_text)
+	if ui.job:
+		rows.append(p.profession.title)
+	if ui.action and p.order!="":
+		rows.append(p.task)
+	elif ui["free"] and p.order=="":
+		rows.append("Свободен")
+	if ui.fatigue and p.fatigue()>=2:
+		rows.append("Устал" if p.fatigue()==2 else "Измотан")
+	if ui.tool and (p.fetching or (p.order in ["chop","root"] and not p.delivering and world.wood.trees.has(p.target) and world.wood.tool_for(p,world.wood.trees[p.target].stage)=="")):
+		rows.append("Нет топора")
+	return rows
+
 func draw_names(people: Array):
 	var taken := [Rect2(hero_pos-Vector2(39,155),Vector2(78,163))]
 	var hover = game.person_at(game.pointer) if game.over_field() and not game.details else null
@@ -317,40 +360,47 @@ func draw_names(people: Array):
 			people.erase(priority)
 			people.push_front(priority)
 	for person in people:
+		var head := person_position(person)-Vector2(0,88)
 		if game.zoom==0 and person!=hover and person!=game.selected:
+			var group := group_text(person)
+			if group!="":
+				label(head,"№"+group,19,GOLD,true,true)
 			continue
-		var head := person_position(person)-Vector2(0,85)
-		var line_height := 45 if world.groups.values().any(func(ids): return person.uid in ids) else 25
-		var bounds := Rect2(head-Vector2(42,line_height),Vector2(84,line_height+6))
+		var rows := status_lines(person)
+		var line_height := 10+18*rows.size()
+		var width := 88
+		for row in rows:
+			width = maxi(width,roundi(ThemeDB.fallback_font.get_string_size(row,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x)+8)
+		var bounds := Rect2(head-Vector2(width*0.5,line_height),Vector2(width,line_height+10))
 		if taken.any(func(rect): return rect.intersects(bounds)):
-			if person!=hover and person!=game.selected:
-				continue
 			var placed := false
-			for offset in [Vector2(0,-62),Vector2(-94,-48),Vector2(94,-48),Vector2(0,-115)]:
+			for offset in [Vector2(-22,0),Vector2(22,0),Vector2(0,-62),Vector2(-94,-48),Vector2(94,-48),Vector2(0,-115)]:
 				var shifted := Rect2(bounds.position+offset,bounds.size)
+				if to_global(shifted.position).y<game.top_edge():
+					continue
 				if not taken.any(func(rect): return rect.intersects(shifted)):
 					draw_line(head,head+offset,Color(ICE,0.65),1.5,true)
 					head += offset
 					bounds = shifted
 					placed = true
 					break
-			if not placed and person!=hover:
+			if not placed and person!=hover and person!=game.selected:
 				continue
 		taken.append(bounds)
-		nameplate(person,head,person in game.members or person==game.selected)
+		nameplate(person,head,person in game.members or person==game.selected,rows)
 
-func nameplate(person, head: Vector2, active: bool):
-	draw_rect(Rect2(head-Vector2(27,4),Vector2(54,8)),INK)
-	draw_rect(Rect2(head-Vector2(25,2),Vector2(50.0*person.hp/person.max_hp,4)),Color("97ed42"))
-	diamond(head+Vector2(34,0),Vector2(5,6),GOLD,INK)
-	label(head-Vector2(0,10),person.first_name,16,ICE if active else Color.WHITE,true,true)
-	var numbers := PackedStringArray()
-	for n in world.groups:
-		if person.uid in world.groups[n]:
-			numbers.append(str(n))
-	if not numbers.is_empty():
-		var text := " ".join(numbers) if numbers.size()<=4 else numbers[0]+" +"+str(numbers.size()-1)
-		label(head-Vector2(0,30),text,15,GOLD,true,true)
+func nameplate(person, head: Vector2, active: bool, rows: Array):
+	if game.ui.hp:
+		draw_rect(Rect2(head-Vector2(27,4),Vector2(54,8)),INK)
+		draw_rect(Rect2(head-Vector2(25,2),Vector2(50.0*person.hp/person.max_hp,4)),Color("97ed42"))
+	if game.ui.grade:
+		for i in world.ranks.keys().find(person.mastery)+1:
+			diamond(head+Vector2(34+i*10,0),Vector2(5,6),GOLD,INK)
+	for i in rows.size():
+		var color := (ICE if active else Color.WHITE) if i==0 else GOLD
+		label(head-Vector2(0,10+18*i),rows[i],16 if i==0 else 14,color,true,true)
+	if (person.harvesting or person.cutting!="") and not person.delivering and world.March.distance(person.cell,person.target)<=1:
+		work_bar(head,person.target)
 
 func draw_lord():
 	oval(hero_pos,Vector2(29,9),Color("16373499"))
@@ -362,10 +412,16 @@ func draw_lord():
 		var side := -1 if iso(world.work.cell).x<hero_pos.x else 1
 		axe_icon(hero_pos+Vector2(side*29,-48+sin(clock*18)*5),1.35)
 	var head := hero_pos-Vector2(0,103)
-	draw_rect(Rect2(head-Vector2(33,4),Vector2(66,9)),INK)
-	draw_rect(Rect2(head-Vector2(31,2),Vector2(62.0*world.lord.hp/world.lord.max_hp,5)),Color("97ed42"))
-	if game.zoom > 0 and not game.results:
+	if game.ui.hp:
+		draw_rect(Rect2(head-Vector2(33,4),Vector2(66,9)),INK)
+		draw_rect(Rect2(head-Vector2(31,2),Vector2(62.0*world.lord.hp/world.lord.max_hp,5)),Color("97ed42"))
+	if not world.work.is_empty():
+		work_bar(head,world.work.cell)
+	if game.ui.fatigue and world.lord.fatigue()>=2:
+		label(head+Vector2(-46,4),"Z",16,GOLD,true,true)
+	if game.ui.name and game.zoom>0 and not game.results:
 		label(head-Vector2(0,10),"Лорд",18,Color.WHITE,true,true)
+	if game.ui.grade and game.zoom>0 and not game.results:
 		for i in world.ranks.keys().find(world.lord.rank)+1:
 			diamond(head+Vector2(40+10*i,0),Vector2(5,6),GOLD,INK)
 	var crown := head-Vector2(0,41 if game.zoom and not game.results else 18)

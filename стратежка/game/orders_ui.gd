@@ -36,6 +36,7 @@ func clear_orders_ui():
 
 func choose(people: Array, center := true):
 	object_open = false
+	object_selected = false
 	auto_goal = ""
 	clear_orders_ui()
 	route.clear()
@@ -96,7 +97,7 @@ func pick_map(additive: bool, double: bool):
 	if bounds.size.length()>6 or (double and hit):
 		for p in world.residents:
 			var point: Vector2 = field.to_global(field.person_position(p)-Vector2(0,35))
-			if point.y<48 or point.y>=field_bottom() or point.x<0 or point.x>=SIZE.x:
+			if point.y<top_edge() or point.y>=field_bottom() or point.x<0 or point.x>=SIZE.x:
 				continue
 			if (double and hit and p.profession.id==hit.profession.id) or bounds.has_point(point):
 				if p not in list:
@@ -336,7 +337,7 @@ func action_button(i: int, r: Rect2, menu: bool):
 	label(origin+Vector2(41 if menu else 35,5),title,16 if menu else 14,PALE)
 	label(origin+Vector2(r.size.x-11,6),LETTERS[i],14,GOLD,true)
 
-func worker_panel():
+func worker_actions():
 	super()
 	for i in ACTIONS.size():
 		action_button(i,Rect2(861+(i%5)*114,673+int(i/5.0)*43,109,40),false)

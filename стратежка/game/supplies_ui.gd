@@ -7,13 +7,17 @@ func _draw():
 	if modal or details or results or arrival>=0 or context.has_area() or overlay!="":
 		return
 	if object_open:
-		buttons.clear()
+		for id in buttons.keys():
+			if not id.begins_with("resource_") and id!="return_object":
+				buttons.erase(id)
 		object_panel()
 		return
 	if zone_open:
 		return
 	if not world.residents.is_empty():
+		start_panel("journal",Vector2(0,field_bottom()))
 		draw_journal()
+		end_panel()
 	if over_field() and build=="" and not boxing and not dragging and not buttons.get("journal",Rect2()).has_point(pointer):
 		var cell := resource_at()
 		if world.wood.trees.has(cell) or world.wood.ground.has(cell):
@@ -100,6 +104,35 @@ func object_action() -> String:
 	if world.wood.trees.has(menu_target):
 		return "root" if world.wood.trees[menu_target].stage=="root" else "chop"
 	return ""
+
+func resource_panel():
+	var berries := object_action()=="gather"
+	var x := 436
+	var dist := world.lord.cell.distance_to(menu_target)
+	label(Vector2(x,694),"Ягодный куст" if berries else world.wood.title(menu_target),21,GOLD)
+	label(Vector2(752,694),"%.1f м" % dist,16,MUTED)
+	if berries:
+		var amount: int = world.food.ripe[menu_target]
+		label(Vector2(x,725),"Созрело  %d / %d" % [amount,world.rules.berry_max],18)
+		meter(Vector2(x,737),366,10,amount,world.rules.berry_max,RED)
+		label(Vector2(x,780),"Сбор   %d ОД     ·     На земле   %d" % [world.rules.gather_ap,world.food.ground.get(menu_target,0)],17,ICE)
+	elif world.wood.trees.has(menu_target):
+		var t: Dictionary = world.wood.trees[menu_target]
+		label(Vector2(x,725),"%s   %d / %d" % [world.wood.STAGES[t.stage],t.done,t.data[t.stage]],18)
+		meter(Vector2(x,737),366,10,t.done,t.data[t.stage],GOLD)
+		label(Vector2(x,780),"Удар   %d ОД    ·    Топор   %d / %d" % [world.rules.cut_ap,world.lord.axe,world.wood.tools.axe.durability],17,ICE)
+
+func resource_actions():
+	var action := object_action()
+	var near := world.March.distance(world.lord.cell,menu_target)<=1
+	var have := world.lord.axe>0
+	var verb: String = {"gather":"Собрать ягоды","root":"Выкорчевать пень","chop":"Рубить дерево"}.get(action,"Нет работы")
+	if world.wood.trees.get(menu_target,{}).get("stage","")=="process":
+		verb = "Обработать ствол"
+	button("resource_approach",Rect2(869,682,261,45),"Подойти к цели",false,not near)
+	button("resource_axe",Rect2(1140,682,270,45),"Взять топор у дома",false,not have and world.wood.axes>0)
+	button("resource_personal",Rect2(869,740,261,45),verb,true,near and world.can_work(action,menu_target) and (have or action=="gather"))
+	button("return_object",Rect2(1140,740,270,45),"К лорду   Esc")
 
 func object_panel():
 	var berries := world.food.ripe.has(menu_target)

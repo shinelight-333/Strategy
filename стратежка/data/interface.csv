@@ -1,0 +1,36 @@
+id,section,title,value
+title,top,Название поселения,1
+rank,top,Ранг поселения,1
+berries,top,Продовольствие,1
+logs,top,Древесина,1
+people,top,Число жителей,1
+idle,top,Свободные работники,1
+dome,top,Защита купола,1
+turn,top,Номер хода,1
+day,top,День,1
+time,top,Время,1
+warning,top,Пустые запасы дома,0
+name,marks,Имя,1
+grade,marks,Ранг,1
+hp,marks,Здоровье,1
+job,marks,Профессия,0
+action,marks,Занятие,0
+progress,marks,Прогресс работы,1
+fatigue,marks,Усталость,1
+free,marks,Без работы,0
+tool,marks,Нет инструмента,1
+load,marks,Перегруз,1
+group,marks,Номер группы,1
+buildings,layers,Постройки,1
+residents,layers,Жители,1
+resources,layers,Ресурсы,1
+enemies,layers,Противники,0
+border,layers,Границы,1
+areas,layers,Рабочие зоны,1
+routes,layers,Маршруты,1
+header,scale,Верхняя полоса,100
+mini,scale,Мини-карта,100
+info,scale,Выбор и портрет,100
+actions,scale,Команды,100
+roster,scale,Лента жителей,100
+journal,scale,Журнал событий,100

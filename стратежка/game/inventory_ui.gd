@@ -232,7 +232,7 @@ func bag_command(id: String) -> bool:
 					"pickup": bag_note = pack.collect(world,chosen,quantity)
 	return true
 
-func lord_panel():
+func lord_actions():
 	super()
 	if world.residents.is_empty():
 		return

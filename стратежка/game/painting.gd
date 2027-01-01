@@ -1,5 +1,7 @@
 extends Node2D
 
+var panel_transform := Transform2D.IDENTITY
+
 const TILE := Vector2(24, 12)
 const GOLD := Color("ffda80")
 const ICE := Color("70f7ff")
@@ -79,9 +81,9 @@ func diamond(p: Vector2, radius: Vector2, fill: Color, edge := Color.TRANSPARENT
 		draw_polyline(points, edge, width, true)
 
 func oval(p: Vector2, size: Vector2, color: Color):
-	draw_set_transform(p, 0, Vector2(1, size.y / size.x))
+	draw_set_transform_matrix(panel_transform*Transform2D(0,Vector2(1,size.y/size.x),0,p))
 	draw_circle(Vector2.ZERO, size.x, color, true, -1, true)
-	draw_set_transform(Vector2.ZERO)
+	draw_set_transform_matrix(panel_transform)
 
 func sprite(texture: Texture2D, at: Vector2, width: float, tint := Color.WHITE):
 	var size := texture.get_size() * width / texture.get_width()

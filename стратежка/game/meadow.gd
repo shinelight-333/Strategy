@@ -1,4 +1,4 @@
-extends "res://game/inventory_ui.gd"
+extends "res://game/management.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
@@ -18,9 +18,12 @@ func _ready():
 	forest.show_behind_parent = true
 	field.add_child(forest)
 	add_child(field)
+	setup_maps()
 
 func _process(delta: float):
 	pointer = get_local_mouse_position()
+	if object_selected and object_action()=="":
+		object_selected = false
 	timeout = maxf(0,timeout-delta)
 	cooldown -= delta
 	if not inspecting() and cooldown<=0 and not world.work.is_empty():
@@ -72,9 +75,10 @@ func _process(delta: float):
 		frame_group(false)
 		center.y = 164
 	elif not world.residents.is_empty() and not folded:
-		center.y = 253
+		center.y = 253+(field_bottom()-522)*0.5
 	field.position = center-focus*field.scale
 	refresh_preview()
+	update_maps()
 	field.queue_redraw()
 	queue_redraw()
 
@@ -96,12 +100,12 @@ func walk(to: Vector2i):
 	cooldown = 0.095 if running else 0.16
 
 func inspecting() -> bool:
-	return arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open
+	return arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!=""
 
 func _input(event):
 	if arrival >= 0:
 		return
-	if bag_input(event) or work_input(event):
+	if desk_input(event) or bag_input(event) or work_input(event):
 		return
 	if object_open:
 		if (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT):
@@ -110,7 +114,7 @@ func _input(event):
 		elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 			for id in buttons:
 				if buttons[id].has_point(event.position):
-					object_command(id)
+					object_command(id.trim_prefix("resource_"))
 					break
 		return
 	if event is InputEventMouseMotion:
@@ -125,7 +129,7 @@ func _input(event):
 		if not event.pressed:
 			if boxing and event.button_index==MOUSE_BUTTON_LEFT:
 				if not pick_map(event.ctrl_pressed,false) and over_field() and not selected:
-					select_cell(cursor_cell())
+					select_or_walk()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			for id in buttons:
@@ -151,6 +155,7 @@ func _input(event):
 				cancel()
 				return
 			if not inspecting() and build=="" and over_field():
+				object_selected = false
 				menu_target = resource_at()
 				if object_action()!="":
 					object_open = true
@@ -164,7 +169,7 @@ func _input(event):
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_LEFT,MOUSE_BUTTON_WHEEL_RIGHT]:
 			if details:
 				return
-			if results or (not folded and pointer.y >= field_bottom() and pointer.y < 660):
+			if results or (not folded and pointer.y >= field_bottom() and pointer.y < bottom_edge()):
 				scroll_people(-1 if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_LEFT] else 1)
 				return
 		if results or details:
@@ -186,7 +191,7 @@ func _input(event):
 					elif build=="" and portal_hit():
 						first_summon()
 					else:
-						select_cell(cursor_cell())
+						select_or_walk()
 	if event is InputEventKey and event.pressed:
 		var code: int = event.physical_keycode
 		if modal:
@@ -357,8 +362,9 @@ func population_command(id: String):
 
 func object_command(id: String):
 	object_open = false
+	object_selected = false
 	buttons.clear()
-	if id=="object_close":
+	if id in ["object_close","return_object"]:
 		return
 	cancel()
 	timeout = 0
@@ -391,6 +397,7 @@ func finish_approach():
 		buttons.clear()
 
 func cancel():
+	object_selected = false
 	auto_goal = ""
 	world.end_work()
 	route.clear()
@@ -398,7 +405,10 @@ func cancel():
 	timeout = 0
 
 func command(id: String):
-	if bag_command(id) or work_command(id):
+	if id.begins_with("resource_") or id=="return_object":
+		object_command(id.trim_prefix("resource_"))
+		return
+	if desk_command(id) or bag_command(id) or work_command(id):
 		return
 	if id=="journal":
 		journal_folded = not journal_folded
@@ -431,6 +441,7 @@ func command(id: String):
 		first_summon()
 		return
 	if world.buildings.has(id) and not world.placed.has(id):
+		object_selected = false
 		world.end_work()
 		auto_goal = ""
 		route.clear()
@@ -454,7 +465,18 @@ func command(id: String):
 			else:
 				zoom = 1
 
+func select_or_walk():
+	var cell := cursor_cell()
+	if build=="" and (world.wood.trees.has(cell) or world.food.ripe.has(cell)):
+		cancel()
+		menu_target = cell
+		object_selected = true
+		buttons.clear()
+		return
+	select_cell(cell)
+
 func select_cell(cell: Vector2i):
+	object_selected = false
 	world.end_work()
 	auto_goal = ""
 	timeout = 0

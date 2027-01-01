@@ -30,7 +30,7 @@ func _draw():
 	if details or results or arrival >= 0:
 		buttons.clear()
 		if arrival < 0:
-			buttons["lord"] = Rect2(292,677,118,116)
+			buttons["lord"] = lord_rect
 	if arrival >= 0:
 		panel(Rect2(473,596,494,51))
 		label(Vector2(720,629),"Первый призыв    ·    Из портала выходят жители",18,GOLD,true)
@@ -39,7 +39,9 @@ func _draw():
 	elif results:
 		summary()
 	else:
+		start_panel("roster",Vector2(720,660),Vector2(0,bottom_edge()-660))
 		roster()
+		end_panel()
 
 func pager(y: int, height: int, start: int, total: int, inset: int):
 	button("prev",Rect2(inset,y,39,height),"‹",false,start>0)
@@ -84,8 +86,9 @@ func summary():
 
 func roster():
 	var people := filtered()
-	panel(Rect2(0,field_bottom(),1440,660-field_bottom()))
-	var y := field_bottom()+8
+	var top := 619 if folded else 522
+	panel(Rect2(0,top,1440,660-top))
+	var y := top+8
 	button("fold",Rect2(17,y,200,26),"Развернуть ленту" if folded else "Свернуть ленту")
 	label(Vector2(239,y+20),"Жители   ·   %d" % people.size(),17,GOLD)
 	if folded:
@@ -104,8 +107,13 @@ func roster():
 	for slot in mini(people.size(),PAGE):
 		var person: Resident = people[roster_start+slot]
 		var x := 60+slot*266
+		var glass := Rect2(x+5,569,27,25)
+		buttons["bio_"+str(person.uid)] = glass
 		button("pick_"+str(person.uid),Rect2(x,564,256,84),"",person in members)
 		person.profession.art.portrait(self,person.look,Vector2(x+46,606),61)
+		draw_circle(glass.get_center(),11,INK)
+		draw_circle(glass.get_center()-Vector2(1,2),5,ICE,false,2,true)
+		draw_line(glass.get_center()+Vector2(2,2),glass.get_center()+Vector2(7,7),ICE,2,true)
 		label(Vector2(x+89,587),person.full_name,16,GOLD)
 		label(Vector2(x+89,607),person.profession.title+" · "+world.ranks[person.mastery].title,13,PALE)
 		label(Vector2(x+89,626),person.task,14,PALE)
