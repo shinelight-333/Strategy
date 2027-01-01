@@ -106,6 +106,58 @@ func draw_supplies():
 		var pos := iso(cell)+Vector2(24,12)
 		supply_icon(0,pos,35)
 		label(pos+Vector2(19,1),str(food.ground[cell]),16,GOLD,true,true)
+	draw_timber(hover)
+
+func draw_timber(hover: Vector2i):
+	for cell in world.wood.trees:
+		var pos := iso(cell)
+		if not Rect2(-90,-90,1620,1000).has_point(to_global(pos)):
+			continue
+		var t: Dictionary = world.wood.trees[cell]
+		if t.stage!="fell":
+			oval(pos,Vector2(21,8),Color("34232c"))
+			draw_line(pos,pos-Vector2(0,13),Color("7d4125"),29)
+			for i in 3:
+				oval(pos-Vector2(0,13),Vector2(17,8)*(1.0-i*0.26),[Color("4b2a1c"),Color("ffcd75"),Color("c27a3c")][i])
+			if t.stage=="process":
+				var tip := pos+Vector2(32,8)
+				draw_line(pos-Vector2(30,20),tip,Color("422619"),22,true)
+				draw_line(pos-Vector2(30,22),tip-Vector2(0,2),Color("a25b35"),16,true)
+				draw_line(pos-Vector2(30,26),tip-Vector2(0,6),Color("d8944b"),4,true)
+				draw_circle(tip,10,Color("472117"))
+				draw_circle(tip,8,Color("ffc377"))
+				draw_circle(tip,5,Color("be7439"))
+		if game.work_mode=="chop" and not game.zone_open:
+			diamond(pos,TILE*1.14,Color("56fff424"),ICE,1.8)
+		if (hover==cell and game.over_field() and not game.modal) or (game.object_open and cell==game.menu_target):
+			diamond(pos,TILE*1.22,Color("ffdd552e"),GOLD,2.4)
+		if t.done>0 or t.stage=="process":
+			var bar_pos := pos+Vector2(-32,14)
+			draw_rect(Rect2(bar_pos-Vector2(2,2),Vector2(68,10)),INK)
+			draw_rect(Rect2(bar_pos,Vector2(64,6)),Color("284756"))
+			draw_rect(Rect2(bar_pos,Vector2(64.0*t.done/t.data[t.stage],6)),GOLD)
+
+func pile_position(cell: Vector2i) -> Vector2:
+	var pos := iso(cell)
+	var best := -1.0
+	var offset := Vector2(26,-3)
+	for direction in [Vector2(26,-3),Vector2(-30,-4),Vector2(35,12),Vector2(-36,10)]:
+		var point: Vector2 = pos+direction
+		var gap := point.distance_squared_to(hero_pos-Vector2(0,22))
+		for p in world.residents:
+			gap = minf(gap,point.distance_squared_to(person_position(p)-Vector2(0,18)))
+		if gap>best:
+			offset = direction
+			best = gap
+		if gap>42*42:
+			break
+	return pos+offset
+
+func draw_piles():
+	for cell in world.wood.ground:
+		var pos := pile_position(cell)
+		wood_icon(pos,1.5)
+		label(pos+Vector2(24,10),str(world.wood.ground[cell]),16,GOLD,true,true)
 
 func _draw():
 	var focus: Vector2i = game.cursor_cell()
@@ -176,6 +228,7 @@ func _draw():
 		draw_lord()
 	if game.selected:
 		draw_resident(game.selected)
+	draw_piles()
 	if game.arrival<0 and (not game.results or game.details):
 		draw_names(people)
 
@@ -206,10 +259,14 @@ func draw_resident(person):
 	oval(pos,Vector2(26,8),Color("173533aa"))
 	var bob := absf(sin(clock*21))*4 if trails.has(person) else 0.0
 	person.profession.art.figure(self,person.look,pos+Vector2(0,3-bob),78.0*minf(1,0.5+t*3))
-	if person.cargo>0:
+	if person.cargo>0 and person.logs:
+		wood_icon(pos+Vector2(-10,-25-bob),1.2)
+	elif person.cargo>0:
 		supply_icon(0,pos+Vector2(-13,-12-bob),30)
 	elif person.recovering or person.order=="rest":
 		label(pos+Vector2(19,-61),"Z",17,GOLD,true,true)
+	elif person.cutting!="" and person.axe>0:
+		axe_icon(pos+Vector2(-20,-47),1.15)
 func draw_names(people: Array):
 	var taken := [Rect2(hero_pos-Vector2(39,155),Vector2(78,163))]
 	var hover = game.person_at(game.pointer) if game.over_field() and not game.details else null
@@ -261,6 +318,9 @@ func draw_lord():
 	oval(hero_pos,Vector2(25,6),Color("487561"))
 	var bob := absf(sin(clock*19))*4 if hero_pos.distance_to(iso(world.lord.cell)) > 1 else 0.0
 	sprite(LORD,hero_pos+Vector2(0,5-bob),65)
+	if not world.work.is_empty() and world.work.action!="gather":
+		var side := -1 if iso(world.work.cell).x<hero_pos.x else 1
+		axe_icon(hero_pos+Vector2(side*29,-48+sin(clock*18)*5),1.35)
 	var head := hero_pos-Vector2(0,103)
 	draw_rect(Rect2(head-Vector2(33,4),Vector2(66,9)),INK)
 	draw_rect(Rect2(head-Vector2(31,2),Vector2(62.0*world.lord.hp/world.lord.max_hp,5)),Color("97ed42"))

@@ -23,6 +23,11 @@ func _process(delta: float):
 	pointer = get_local_mouse_position()
 	timeout = maxf(0,timeout-delta)
 	cooldown -= delta
+	if not inspecting() and cooldown<=0 and not world.work.is_empty():
+		var message := world.work_step()
+		if message!="":
+			say(message)
+		cooldown = 0.34
 	if not inspecting() and not boxing and not route.is_empty() and cooldown <= 0:
 		var goal: Vector2i = route.back()
 		route = world.route(goal)
@@ -33,6 +38,8 @@ func _process(delta: float):
 			walk(next)
 			if not world.free_cell(next):
 				route = world.route(goal)
+	if auto_goal!="" and route.is_empty() and not inspecting():
+		finish_approach()
 	var speed := 1.0-exp(-delta*19)
 	field.clock += delta
 	field.animate_steps(delta)
@@ -90,6 +97,16 @@ func inspecting() -> bool:
 func _input(event):
 	if arrival >= 0:
 		return
+	if object_open:
+		if (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT):
+			object_open = false
+			buttons.clear()
+		elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			for id in buttons:
+				if buttons[id].has_point(event.position):
+					object_command(id)
+					break
+		return
 	if zone_open:
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.physical_keycode==KEY_ESCAPE:
@@ -134,6 +151,15 @@ func _input(event):
 			buttons.clear()
 			return
 		if event.button_index == MOUSE_BUTTON_RIGHT:
+			if not world.work.is_empty() or not route.is_empty():
+				cancel()
+				return
+			if not inspecting() and build=="" and over_field():
+				menu_target = resource_at()
+				if object_action()!="":
+					object_open = true
+					buttons.clear()
+					return
 			if not results and not details and not targeting and build=="" and over_field() and (selected or person_at(pointer)):
 				open_menu()
 			else:
@@ -291,12 +317,15 @@ func population_command(id: String):
 					break
 		return
 	if id in ACTIONS:
-		var direct := id=="move" and context.has_area() and world.free_cell(menu_target) and menu_target!=world.lord.cell
+		var direct := id=="move" and context.has_area() and world.free_cell(menu_move) and menu_move!=world.lord.cell
 		if id=="move":
 			targeting = direct
-		issue_order(id,menu_target)
+		issue_order(id,menu_move if id=="move" else menu_target)
 		return
 	match id:
+		"chop_one":
+			choose([selected])
+			issue_order("chop")
 		"berries","berries_one":
 			choose(arrivals if id=="berries" else [selected])
 			issue_order("gather")
@@ -330,7 +359,44 @@ func population_command(id: String):
 			roster_start = 0
 	buttons.clear()
 
+func object_command(id: String):
+	object_open = false
+	buttons.clear()
+	if id=="object_close":
+		return
+	cancel()
+	timeout = 0
+	territory = false
+	if id=="personal":
+		var error := world.start_work(object_action(),menu_target)
+		if error!="":
+			say(error)
+		return
+	auto_goal = id
+	var house := id=="axe"
+	var target: Vector2i = world.placed.house if house else menu_target
+	var radius: int = world.buildings.house.radius+1 if house else 1
+	route = world.approach_path(target,radius)
+	if route.is_empty():
+		finish_approach()
+
+func finish_approach():
+	var goal := auto_goal
+	auto_goal = ""
+	var error := ""
+	if goal=="axe":
+		error = world.take_axe()
+	elif world.March.distance(world.lord.cell,menu_target)>1:
+		error = "Нет прохода к цели"
+	if error!="":
+		say(error)
+	elif object_action()!="":
+		object_open = true
+		buttons.clear()
+
 func cancel():
+	auto_goal = ""
+	world.work.clear()
 	route.clear()
 	build = ""
 	timeout = 0
@@ -367,6 +433,8 @@ func command(id: String):
 		first_summon()
 		return
 	if world.buildings.has(id) and not world.placed.has(id):
+		world.work.clear()
+		auto_goal = ""
 		route.clear()
 		build = "" if build==id else id
 		return
@@ -389,6 +457,8 @@ func command(id: String):
 				zoom = 1
 
 func select_cell(cell: Vector2i):
+	world.work.clear()
+	auto_goal = ""
 	timeout = 0
 	if build != "":
 		var error := world.place(build,cell)
@@ -429,6 +499,11 @@ func developer_action(code: int):
 				world.finish_turn()
 		KEY_F4:
 			first_summon(true)
+		KEY_F7:
+			if world.placed.has("house"):
+				world.wood.stock = mini(world.rules.wood_capacity,world.wood.stock+world.rules.debug_wood)
+				world.wood.axes += 1
+				say("Древесина   %d    ·    Топоры   %d" % [world.wood.stock,world.wood.axes])
 		KEY_F6:
 			if world.placed.has("house"):
 				var amount := mini(world.rules.debug_berries,world.rules.house_capacity-world.food.stock)

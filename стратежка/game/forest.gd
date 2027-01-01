@@ -2,6 +2,12 @@ extends "res://game/painting.gd"
 
 var world
 var rng := RandomNumberGenerator.new()
+var revision := -1
+
+func _process(_delta):
+	if revision!=world.wood.revision:
+		revision = world.wood.revision
+		queue_redraw()
 
 func _draw():
 	# The forest fades to blue beyond the playable cells.
@@ -42,12 +48,15 @@ func _draw():
 			continue
 		var p := iso(cell)
 		oval(p+Vector2(16,6), Vector2(38,11), Color("10394655"))
-		if kind == "T" or kind == "O":
+		if kind in ["T","O"] and world.wood.trees[cell].stage=="fell":
 			draw_line(p,p+Vector2(84,39),Color("0c414e44"),18,true)
 			oval(p+Vector2(88,40),Vector2(43,15),Color("10394633"))
 		match kind:
 			"R": rock(p, 1)
-			_: tree(p, kind == "O")
+			_:
+				var t: Dictionary = world.wood.trees[cell]
+				if t.stage=="fell":
+					tree(p,kind=="O",t.size)
 	for i in 12:
 		var p := Vector2(-980+i*143,-740)
 		var shift := Vector2(1570,1350)
@@ -75,8 +84,8 @@ func stream():
 		draw_line(c-Vector2(33,-16),c+Vector2(33,-16),Color("60382a"),10,true)
 		draw_line(c-Vector2(32,-16),c+Vector2(32,-16),Color("d79b5e"),6,true)
 
-func tree(p: Vector2, birch: bool):
-	var scale_factor := rng.randf_range(0.74,1.26)
+func tree(p: Vector2, birch: bool, tier: int):
+	var scale_factor := 0.53+tier*0.24
 	# Низкий подлесок перед кустом оставляет видимой землю у его основания.
 	for bush in world.food.ripe:
 		var gap := p-iso(bush)
@@ -99,7 +108,7 @@ func tree(p: Vector2, birch: bool):
 		for i in 4:
 			draw_line(p-Vector2(4,8+i*12),p-Vector2(-1,7+i*12),shade,3)
 	var hues := [Color("68ab48"),Color("429858"),Color("579b3f"),Color("85bb43")]
-	var green: Color = hues[rng.randi_range(0,3)]
+	var green: Color = hues[absi(int(p.x/24+p.y/6))%4]
 	if p.length() > 650:
 		green = green.lerp(Color("124d4c"),0.54)
 	var s := scale_factor*(0.84 if birch else 1.1)

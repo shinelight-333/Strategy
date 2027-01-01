@@ -13,6 +13,27 @@ const SUPPLIES = preload("res://art/harvest.tres")
 func supply_icon(i: int, bottom: Vector2, width: float):
 	sprite(SUPPLIES.get_frame_texture("default",i),bottom,width)
 
+func wood_icon(pos: Vector2, size: float):
+	for d in [Vector2(-5,3),Vector2(4,5),Vector2(0,-3)]:
+		var tip: Vector2 = pos+(d+Vector2(5,2))*size
+		var base := tip-Vector2(13,6)*size
+		draw_line(base,tip,Color("3a2020"),12*size,true)
+		draw_line(base,tip,Color("975028"),9*size,true)
+		draw_line(base-Vector2(0,3)*size,tip-Vector2(0,3)*size,Color("e59345"),2*size,true)
+		for i in 3:
+			draw_circle(tip,(5.8-i*1.6)*size,[Color("562b21"),Color("ffda84"),Color("cc7937")][i],true,-1,true)
+
+func axe_icon(pos: Vector2, size: float):
+	var top := pos+Vector2(6,-8)*size
+	for i in 2:
+		draw_line(pos+Vector2(-9,12)*size,top+Vector2(3,-4)*size,Color("40202a") if i==0 else Color("eda957"),(6-i*3)*size,true)
+	var blade := PackedVector2Array()
+	for v in [Vector2(-7,-6),Vector2(6,2),Vector2(4,11),Vector2(-8,6),Vector2(-12,1),Vector2(-7,-6)]:
+		blade.append(top+v*size)
+	draw_colored_polygon(blade,Color("99c8dc"))
+	draw_polyline(blade,INK,2*size,true)
+	draw_line(blade[2]-Vector2(0,2)*size,blade[3]-Vector2(0,2)*size,Color.WHITE,2*size,true)
+
 static func iso(cell: Vector2) -> Vector2:
 	return Vector2(cell.x - cell.y, cell.x + cell.y) * TILE
 

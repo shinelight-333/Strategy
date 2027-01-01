@@ -133,8 +133,11 @@ func worker_panel():
 	meter(Vector2(596,725),122,13,p.energy,p.max_energy,ICE)
 	label(Vector2(732,738),"%d / %d" % [p.energy,p.max_energy],16)
 	label(Vector2(540,762),p.task,16,ICE)
-	supply_icon(0,Vector2(703,771),27)
-	label(Vector2(722,762),"%d / %d" % [p.cargo,p.berry_limit()],16,GOLD)
+	if p.wood_load():
+		wood_icon(Vector2(703,754),0.94)
+	else:
+		supply_icon(0,Vector2(703,771),27)
+	label(Vector2(722,762),"%d / %d" % [p.cargo,p.load_limit()],16,GOLD)
 	label(Vector2(540,787),"ОД   %d    ·    Круг %d   ·   %d ОД" % [p.ap,p.round_number,p.round_ap],16)
 
 func dossier():
@@ -165,14 +168,15 @@ func dossier():
 	meter(Vector2(1076,281),292,11,p.energy,p.max_energy,ICE)
 	label(Vector2(1076,313),p.task,16,ICE)
 	label(Vector2(1230,313),"ОД  %d  /  %d" % [p.round_ap,p.ap],16,GOLD)
-	label(Vector2(1076,335),"Ягоды   %d     ·     %.1f / %.1f кг" % [p.cargo,p.cargo*world.rules.berry_weight,p.capacity()],16,GOLD)
-	label(Vector2(1076,356),"%s    ·    Прочность   %d / %d" % [p.equipment.tool,p.equipment.durability,p.profession.durability],15)
+	label(Vector2(1076,335),"%s   %d     ·     %.1f / %.1f кг" % ["Брёвна" if p.wood_load() else "Ягоды",p.cargo,p.cargo*p.unit_weight(),p.capacity()],16,GOLD)
+	label(Vector2(1076,356),"Мотыга  %d/%d    ·    Топор  %s" % [p.equipment.durability,p.profession.durability,("%d/%d" % [p.axe,world.wood.tools.axe.durability]) if p.axe else "сломан" if p.broken_axes else "—"],15)
 	discoveries(391,"Особенности",p.features)
 	discoveries(482,"Характер",p.traits)
-	button("find",Rect2(588,579,184,46),"Найти на карте")
-	button("send_one",Rect2(783,579,184,46),"Переместить")
-	button("berries_one",Rect2(978,579,184,46),"Собирать ягоды",true)
-	button("close_card",Rect2(1173,579,220,46),"К итогам призыва" if results else "Назад   ·   Esc")
+	button("find",Rect2(588,579,139,46),"На карте")
+	button("send_one",Rect2(735,579,145,46),"Переместить")
+	button("berries_one",Rect2(888,579,138,46),"Сбор ягод",true)
+	button("chop_one",Rect2(1034,579,140,46),"Рубить",true)
+	button("close_card",Rect2(1182,579,210,46),"К итогам призыва" if results else "Назад   ·   Esc")
 
 func discoveries(y: int, title: String, entries: Array[Dictionary]):
 	draw_line(Vector2(1076,y-25),Vector2(1374,y-25),FRAME)

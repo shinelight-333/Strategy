@@ -52,3 +52,14 @@ load_energy,7
 early_delivery_percent,75
 delivery_distance,7
 debug_berries,10
+log_weight,2
+wood_capacity,90
+cut_ap,30
+cut_energy,9
+cooperation_penalty,15
+tree_heal_delay,24
+tree_heal,2
+tree_regrow,288
+tree_spread,576
+tree_seeds,4
+debug_wood,10

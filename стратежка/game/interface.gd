@@ -23,6 +23,9 @@ var preview := {}
 var preview_text := ""
 var context := Rect2()
 var menu_target := Vector2i.ZERO
+var menu_move := Vector2i.ZERO
+var object_open := false
+var auto_goal := ""
 var folded := false
 var results := false
 var details := false
@@ -48,15 +51,30 @@ func cursor_cell() -> Vector2i:
 func resource_at() -> Vector2i:
 	var local: Vector2 = field.to_local(pointer)
 	var cell := cursor_cell()
+	for pile in world.wood.ground:
+		if (local-field.pile_position(pile)).length()<=21:
+			return pile
 	for pile in world.food.ground:
 		if (local-iso(pile)-Vector2(23,-1)).length()<=18:
 			return pile
-	if world.food.ripe.has(cell) or world.food.ground.has(cell):
+	if world.food.ripe.has(cell) or world.food.ground.has(cell) or world.wood.trees.has(cell) or world.wood.ground.has(cell):
 		return cell
 	for bush in world.food.ripe:
 		var offset := local-iso(bush)
 		if absf(offset.x)<=28 and offset.y>=-33 and offset.y<=7:
 			return bush
+	var best := INF
+	for tree in world.wood.trees:
+		var offset := local-iso(tree)
+		if absf(offset.x)>31 or offset.y>7 or offset.y< -124:
+			continue
+		var t: Dictionary = world.wood.trees[tree]
+		if t.stage!="fell" and offset.y< -26:
+			continue
+		var dist := (offset+Vector2(0,65 if t.stage=="fell" else 10)).length_squared()
+		if dist<best:
+			cell = tree
+			best = dist
 	return cell
 
 func field_bottom() -> int:
@@ -79,6 +97,7 @@ func panel(rect: Rect2):
 			draw_line(p,p-Vector2(0,13*y),ICE,1.3)
 
 func button(id: String, rect: Rect2, title: String, active := false, enabled := true):
+	active = active and enabled
 	var hover := enabled and rect.has_point(pointer)
 	if enabled:
 		buttons[id] = rect
@@ -106,10 +125,15 @@ func _draw():
 		label(Vector2(48,39),world.ranks.wood.title+" ранг",13,MUTED)
 		label(Vector2(204,21),"Жители   %d" % world.residents.size(),15)
 		label(Vector2(204,39),"Свободны   %d" % idle,13,ICE)
-		supply_icon(2,Vector2(350,41),35)
-		label(Vector2(377,30),"Дом   %d / %d" % [world.food.stock,world.rules.house_capacity],17,RED if world.food.stock>=world.rules.house_capacity else GOLD)
-		label(Vector2(535,21),"У жителей   %d" % world.carried(),15)
-		label(Vector2(535,39),"На земле   %d" % world.food.on_ground(),15,MUTED)
+		supply_icon(2,Vector2(340,24),23)
+		wood_icon(Vector2(340,33),0.72)
+		for logs in [false,true]:
+			var y := 20+18*int(logs)
+			var stock := world.wood.stock if logs else world.food.stock
+			var cap: int = world.rules.wood_capacity if logs else world.rules.house_capacity
+			label(Vector2(360,y),"Дом  %d / %d" % [stock,cap],14,RED if stock>=cap else GOLD)
+			label(Vector2(475,y),"У жителей  %d" % world.carried(logs),14)
+			label(Vector2(595,y),"На земле  %d" % world.food.on_ground(logs),14,MUTED)
 	if world.dome_end > 0:
 		var left := world.dome_end-world.elapsed()
 		label(Vector2(725,30),"Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60],18,ICE)
@@ -131,10 +155,11 @@ func _draw():
 	else:
 		lord_panel()
 	if dev and not details and not results and arrival < 0:
-		panel(Rect2(10,60,355,90))
+		panel(Rect2(10,60,355,112))
 		label(Vector2(24,87),"Разработка   ·   %d FPS" % Engine.get_frames_per_second(),17,GOLD)
 		label(Vector2(24,111),"F2   Талант       F3   +1 час",16)
 		label(Vector2(24,134),"T  Телепорт    F4  Призыв    F6  Ягоды",15)
+		label(Vector2(24,157),"F7   Древесина и топор",15)
 
 func worker_panel():
 	pass
@@ -196,9 +221,19 @@ func minimap():
 	draw_rect(view,Color("ffffff88"),false,1)
 
 func hint():
+	if object_open:
+		return
 	var line := "WASD   Шаг      ЛКМ   Маршрут      Колесо   Масштаб      I   Лорд"
 	if not world.residents.is_empty():
-		line = ""
+		line = "ПКМ   Дерево или куст     ·     Топоры дома   %d     ·     У лорда   %d / %d" % [world.wood.axes,world.lord.axe,world.wood.tools.axe.durability]
+	if not world.work.is_empty():
+		var cell: Vector2i = world.work.cell
+		if world.work.action=="gather":
+			line = "Сбор ягод    ·    Осталось %d" % world.food.ripe[cell]
+		elif world.wood.trees.has(cell):
+			var t: Dictionary = world.wood.trees[cell]
+			line = "%s   %d / %d    ·    Топор   %d / %d" % [world.wood.STAGES[t.stage],t.done,t.data[t.stage],world.lord.axe,world.wood.tools.axe.durability]
+		line += "     ·     Esc или ПКМ   Прервать"
 	if territory:
 		line = "Средняя кнопка   Переместить камеру       Tab   К лорду"
 	if not route.is_empty():

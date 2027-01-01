@@ -21,6 +21,8 @@ var round_ap: int
 var round_number: int
 var activity := 0
 var tie_break := 0
+var axe := 0
+var broken_axes := 0
 
 func _init(settings: Dictionary):
 	rules = settings

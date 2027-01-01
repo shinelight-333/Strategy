@@ -1,11 +1,11 @@
 extends "res://game/population.gd"
 
 const ICONS = preload("res://art/commands.tres")
-const ACTIONS := ["move","follow","home","stop","rest","detail","gather","carry"]
-const TITLES := ["Переместить","За лордом","Домой","Стоп","Отдых","Подробнее","Собирать ягоды","Перенести ягоды"]
-const SHORTCUTS := [KEY_M,KEY_F,KEY_H,KEY_X,KEY_R,KEY_ENTER,KEY_B,KEY_C]
-const LETTERS := ["M","F","H","X","R","↵","B","C"]
-const COMPACT := ["Идти","Следом","Домой","Стоп","Отдых","Осмотр","Сбор","Нести"]
+const ACTIONS := ["move","follow","home","stop","rest","detail","gather","carry","chop","repeat"]
+const TITLES := ["Переместить","За лордом","Домой","Стоп","Отдых","Подробнее","Собирать ягоды","Перенести","Рубить","Повторять за лордом"]
+const SHORTCUTS := [KEY_M,KEY_F,KEY_H,KEY_X,KEY_R,KEY_ENTER,KEY_B,KEY_C,KEY_L,KEY_V]
+const LETTERS := ["M","F","H","X","R","↵","B","C","L","V"]
+const COMPACT := ["Идти","Следом","Домой","Стоп","Отдых","Осмотр","Ягоды","Нести","Рубить","Повтор"]
 var box_start := Vector2.ZERO
 var boxing := false
 var focus := Vector2.ZERO
@@ -30,6 +30,8 @@ func clear_orders_ui():
 	buttons.clear()
 
 func choose(people: Array, center := true):
+	object_open = false
+	auto_goal = ""
 	clear_orders_ui()
 	route.clear()
 	dragging = false
@@ -107,14 +109,18 @@ func open_menu():
 		choose([hit],false)
 	if not selected:
 		return
-	menu_target = resource_at()
-	var size := Vector2(273,394)
+	menu_move = cursor_cell()
+	menu_target = menu_move
+	var resource := resource_at()
+	if world.wood.trees.has(resource) or world.wood.ground.has(resource) or world.food.ripe.has(resource) or world.food.ground.has(resource):
+		menu_target = resource
+	var size := Vector2(286,440)
 	var pos := (pointer+Vector2(14,0)).clamp(Vector2(6,54),Vector2(1434,field_bottom()-6)-size)
 	context = Rect2(pos,size)
 	buttons.clear()
 
 func issue_order(action: String, cell := Vector2i.ZERO):
-	var direct := context.has_area() and world.food.available(action,menu_target)>0
+	var direct := context.has_area() and (world.food.available(action,menu_target)>0 or (action=="carry" and world.wood.ground.has(menu_target)) or (action=="chop" and world.wood.trees.has(menu_target)))
 	context = Rect2()
 	buttons.clear()
 	if action in world.food.WORK:
@@ -143,11 +149,19 @@ func issue_order(action: String, cell := Vector2i.ZERO):
 	say("%s    ·    Жителей %d    ·    Пробел — следующий ход" % [TITLES[ACTIONS.find(action)],members.size()])
 
 func inspect_zone(cell: Vector2i):
+	if work_mode=="chop":
+		if not world.wood.trees.has(cell):
+			say("Укажите дерево, поваленный ствол или пень")
+			return
+		if world.wood.trees[cell].stage=="root":
+			work_mode = "root"
+	if work_mode=="carry" and world.wood.ground.has(cell):
+		work_mode = "logs"
 	if work_mode=="gather" and not world.food.ripe.has(cell):
 		say("Укажите ягодный куст")
 		return
 	if world.food.available(work_mode,cell)==0:
-		say("Выберите ягоды на земле" if work_mode=="carry" else "На кусте нет спелых ягод")
+		say("Выберите ягоды или брёвна на земле" if work_mode=="carry" else "На кусте нет спелых ягод")
 		return
 	zone_center = cell
 	zone_open = true
@@ -217,12 +231,12 @@ func _draw():
 		if preview_text!="":
 			hint_text = preview_text+"       Пробел   ·   Ждать"
 		if not selected.replacement.is_empty():
-			var pending: String = TITLES[ACTIONS.find(selected.replacement.action)]
+			var pending: String = world.food.TITLES.get(selected.replacement.action,TITLES[ACTIONS.find(selected.replacement.action)])
 			hint_text = "После доставки    ·    "+pending+"       Пробел   ·   Ждать       H   ·   Срочно домой"
 		if targeting:
 			hint_text = "ЛКМ   ·   Цель      ПКМ   ·   Отмена      "+preview_text
 			if work_mode!="":
-				hint_text = ("Выберите ягодный куст" if work_mode=="gather" else "Выберите ягоды на земле")+"    ·    Средняя кнопка — камера    ·    ПКМ — отмена"
+				hint_text = ("Укажите дерево, ствол или пень" if work_mode=="chop" else "Выберите ягодный куст" if work_mode=="gather" else "Укажите ягоды или брёвна")+"    ·    Средняя кнопка — камера    ·    ПКМ — отмена"
 		if timeout>0:
 			hint_text = notice
 		var y := field_bottom()-41
@@ -232,29 +246,40 @@ func _draw():
 		buttons.clear()
 		panel(context)
 		var heading := selected.full_name if members.size()==1 else "Жители   ·   "+str(members.size())
+		if world.wood.trees.has(menu_target):
+			heading = world.wood.title(menu_target)
 		label(context.position+Vector2(136,34),heading,20,GOLD,true)
 		for i in ACTIONS.size():
-			action_button(i,Rect2(context.position+Vector2(12,46+i*42),Vector2(249,40)),true)
+			action_button(i,Rect2(context.position+Vector2(12,46+i*38),Vector2(262,36)),true)
 
 func action_button(i: int, r: Rect2, menu: bool):
 	var action: String = ACTIONS[i]
 	var active := (action==("move" if work_mode=="" else work_mode)) if targeting else selected.order==action
+	if not targeting:
+		active = active or (action=="repeat" and selected.mimic) or (action=="chop" and selected.order=="root") or (action=="carry" and selected.order=="logs")
 	button(action,r,"",active)
 	var origin := r.position+Vector2(0,r.size.y/2)
-	if i>=6:
-		supply_icon(i-6,origin+Vector2(21,17),34)
+	var icon_pos := origin+(Vector2(21,17) if menu else Vector2(16,14))
+	if i==8:
+		axe_icon(origin+Vector2(17,0),1.0)
+	elif i==9:
+		label(origin+Vector2(16,7),"↻",24,ICE,true)
+	elif i>=6:
+		supply_icon(i-6,icon_pos,34 if menu else 28)
 	else:
-		sprite(ICONS.get_frame_texture("default",i),origin+Vector2(21,17),34)
+		sprite(ICONS.get_frame_texture("default",i),icon_pos,34 if menu else 28)
 	var title: String = TITLES[i] if menu else COMPACT[i]
-	if menu and action=="move" and world.free_cell(menu_target) and menu_target!=world.lord.cell:
+	if menu and action=="move" and world.free_cell(menu_move) and menu_move!=world.lord.cell:
 		title = "Идти сюда"
-	label(origin+Vector2(41,6),title,16,PALE)
-	label(origin+Vector2(r.size.x-15,6),LETTERS[i],15,GOLD,true)
+	if menu and action=="chop" and world.wood.trees.has(menu_target):
+		title = {"fell":"Рубить дерево","process":"Обработать ствол","root":"Выкорчевать пень"}[world.wood.trees[menu_target].stage]
+	label(origin+Vector2(41 if menu else 35,5),title,16 if menu else 14,PALE)
+	label(origin+Vector2(r.size.x-11,6),LETTERS[i],14,GOLD,true)
 
 func worker_panel():
 	super()
 	for i in ACTIONS.size():
-		action_button(i,Rect2(862+(i%4)*142,673+int(i/4.0)*43,137,40),false)
+		action_button(i,Rect2(861+(i%5)*114,673+int(i/5.0)*43,109,40),false)
 	button("pace",Rect2(862,762,184,35),"Бег   ·   Shift" if sprint else "Шаг   ·   Shift",sprint)
 	button("wait_group",Rect2(1051,762,184,35),"Ждать   ·   Пробел",false,not targeting)
 	button("lord_button",Rect2(1240,762,184,35),"К лорду   ·   Tab")

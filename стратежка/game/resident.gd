@@ -20,6 +20,10 @@ var sprint := false
 var recovering := false
 var blocked := false
 var cargo := 0
+var logs := false
+var fetching := false
+var mimic := false
+var cutting := ""
 var zone := {}
 var delivering := false
 var harvesting := false
@@ -32,12 +36,19 @@ var task: String:
 		if blocked:
 			return "Ждёт прохода"
 		if delivering:
-			return "Несёт ягоды"
+			return "Несёт брёвна" if logs else "Несёт ягоды"
+		if fetching:
+			return "За топором"
+		if cutting!="":
+			return cutting
 		match order:
+			"chop": return "К дереву"
+			"root": return "К пню"
+			"logs": return "За брёвнами"
 			"gather": return "Собирает ягоды" if harvesting else "К кусту"
 			"carry": return "За грузом"
 			"move": return "Бежит к цели" if sprint else "Идёт к цели"
-			"follow": return "С лордом"
+			"follow": return "Повторяет" if mimic else "С лордом"
 			"home": return "Возвращается"
 		return "Ждёт приказа"
 
@@ -47,12 +58,21 @@ func capacity() -> float:
 func berry_limit() -> int:
 	return floori(capacity()/rules.berry_weight)
 
+func wood_load() -> bool:
+	return logs if cargo>0 else order in ["chop","root","logs"]
+
+func unit_weight() -> float:
+	return rules.log_weight if wood_load() else rules.berry_weight
+
+func load_limit() -> int:
+	return floori(capacity()/unit_weight())
+
 func load_ratio() -> float:
-	return cargo*rules.berry_weight/capacity() if cargo else 0.0
+	return cargo*unit_weight()/capacity() if cargo else 0.0
 
 func assign(action: String, anchor: Vector2i, goal: Vector2i, running: bool, area := {}):
 	# У обычной смены задания только одна замена. Отзыв и остановка срочные.
-	if action not in ["home","stop"] and order in ["gather","carry"] and (finish_source or cargo>0):
+	if action not in ["home","stop"] and order in ["gather","carry","chop","logs","root"] and (finish_source or cargo>0):
 		replacement = {"action":action,"anchor":anchor,"goal":goal,"fast":running,"area":area}
 		return
 	set_order(action,anchor,goal,running,area)
@@ -66,7 +86,9 @@ func set_order(action: String, anchor: Vector2i, goal: Vector2i, running: bool, 
 	zone = area
 	harvesting = false
 	finish_source = false
-	delivering = cargo>0 and action in ["home","gather","carry"]
+	delivering = cargo>0 and action in ["home","gather","carry","chop","logs","root"]
+	fetching = false
+	cutting = ""
 	order = action
 	target = anchor
 	destination = goal
@@ -75,7 +97,7 @@ func set_order(action: String, anchor: Vector2i, goal: Vector2i, running: bool, 
 	blocked = false
 
 func stop():
-	set_order("",cell,cell,false)
+	set_order("follow" if mimic else "",cell,cell,false)
 
 func recover():
 	super()

@@ -1,7 +1,9 @@
 extends RefCounted
 
 const Resident = preload("res://game/resident.gd")
-const WORK := ["gather","carry"]
+const WORK := ["gather","carry","chop","root","logs"]
+const TITLES := {"gather":"Сбор ягод","carry":"Перенос ягод","chop":"Заготовка древесины","root":"Корчевание","logs":"Перенос брёвен"}
+var wood := preload("res://game/timber.gd").new()
 var ripe := {}
 var growth := {}
 var ground := {}
@@ -30,9 +32,9 @@ func grow():
 				ripe[cell] += 1
 				growth[cell] = 0
 
-func on_ground() -> int:
+func on_ground(logs := false) -> int:
 	var total := 0
-	for count in ground.values():
+	for count in (wood.ground if logs else ground).values():
 		total += count
 	return total
 
@@ -43,21 +45,31 @@ func inside(w, zone: Dictionary, cell: Vector2i) -> bool:
 	return (zone.outside or w.plot.has_point(cell)) and cell.distance_squared_to(zone.center)<=zone.radius*zone.radius
 
 func available(action: String, cell: Vector2i) -> int:
+	if action in wood.JOBS:
+		return wood.available(action,cell)
 	return ground.get(cell,0)+(ripe.get(cell,0) if action=="gather" else 0)
 
-func issue(w, members: Array, action: String, target: Vector2i, fast: bool, outside: bool) -> String:
-	if stock>=rules.house_capacity:
+func full(logs: bool) -> bool:
+	return wood.stock>=rules.wood_capacity if logs else stock>=rules.house_capacity
+
+func issue(w, members: Array, action: String, target: Vector2i, fast: bool, outside: bool, copying := false) -> String:
+	if full(action in wood.JOBS):
 		return "Дом заполнен"
 	if not outside and (not w.plot.has_point(target) or members.any(func(p): return not w.plot.has_point(p.cell))):
 		return "Нужно разрешение на выход за границу"
 	if action=="gather" and not ripe.has(target):
 		return "Выберите ягодный куст"
+	if action in ["chop","root"] and (not wood.trees.has(target) or (wood.trees[target].stage=="root")!=(action=="root")):
+		return "Выберите дерево или ствол" if action=="chop" else "Выберите пень"
 	if available(action,target)==0:
+		if action=="logs":
+			return "На земле нет брёвен"
 		return "На земле нет ягод" if action=="carry" else "Ягоды ещё не созрели"
 	var zone := make_zone(target,outside)
 	for p in members:
+		p.mimic = copying
 		p.assign(action,target,target,fast,zone)
-	log_event(w,("Сбор ягод" if action=="gather" else "Перенос ягод")+"  ·  жителей %d" % members.size())
+	log_event(w,TITLES[action]+"  ·  ×%d" % members.size())
 	return ""
 
 func working(p: Resident) -> bool:
@@ -93,31 +105,43 @@ func approach(w, p: Resident, cell: Vector2i, home: bool) -> Dictionary:
 			return {"path":path,"goal":goal,"anchor":cell}
 	return {}
 
-func candidates(w, p: Resident) -> Array:
+func sources(action: String, zone: Dictionary, w) -> Array:
+	var logs := action in wood.JOBS
+	var sources_map: Dictionary = (wood.ground if logs else ground).duplicate()
+	if action=="gather":
+		sources_map.merge(ripe)
+	elif action in ["chop","root"]:
+		sources_map.merge(wood.trees)
 	var result := []
-	for cell in ground:
-		if inside(w,p.zone,cell):
+	for cell in sources_map:
+		if inside(w,zone,cell) and available(action,cell)>0:
 			result.append(cell)
-	if p.order=="gather":
-		for cell in ripe:
-			if ripe[cell]>0 and not ground.has(cell) and inside(w,p.zone,cell):
-				result.append(cell)
+	return result
+
+func candidates(w, p: Resident) -> Array:
+	var result := sources(p.order,p.zone,w)
 	result.sort_custom(func(a,b): return p.cell.distance_squared_to(a)<p.cell.distance_squared_to(b))
+	if p.mimic and p.finish_source and p.target not in result:
+		return []
 	if p.target in result:
 		result.erase(p.target)
 		result.push_front(p.target)
 	return result
 
 func path_for(w, p: Resident) -> Dictionary:
-	if p.delivering:
+	if p.delivering or p.fetching:
 		return approach(w,p,w.placed.house,true)
 	for cell in candidates(w,p):
+		if p.order in wood.JOBS and not wood.ground.has(cell) and not wood.eligible(p,cell):
+			continue
+		if p.finish_source and not p.replacement.is_empty() and cell!=p.target:
+			continue
 		var slot := approach(w,p,cell,false)
 		if not slot.is_empty():
 			return slot
 	return {}
 
-func spend(p: Resident, cost: int) -> bool:
+func spend(p, cost: int) -> bool:
 	if p.round_ap<cost or p.ap<cost:
 		return false
 	p.ap -= cost
@@ -126,43 +150,66 @@ func spend(p: Resident, cost: int) -> bool:
 	return true
 
 func unload(w, p: Resident):
-	var amount := mini(p.cargo,rules.house_capacity-stock)
-	stock += amount
+	var room: int = rules.wood_capacity-wood.stock if p.logs else rules.house_capacity-stock
+	var amount := mini(p.cargo,room)
+	if p.logs:
+		wood.stock += amount
+	else:
+		stock += amount
 	p.cargo -= amount
 	if amount>0:
-		log_event(w,"%s  ·  в дом +%d" % [p.first_name,amount])
+		log_event(w,"%s  ·  %s +%d" % [p.first_name,"древесина" if p.logs else "в дом",amount])
 	if p.cargo>0:
-		ground[p.cell] = ground.get(p.cell,0)+p.cargo
+		var pile := wood.ground if p.logs else ground
+		pile[p.cell] = pile.get(p.cell,0)+p.cargo
 		log_event(w,"Дом полон  ·  оставлено %d" % p.cargo)
 		p.cargo = 0
 	p.delivering = false
+	p.logs = false
 	p.harvesting = false
-	if not p.replacement.is_empty() and (not p.finish_source or available(p.order,p.target)==0 or stock>=rules.house_capacity):
+	var filled := full(p.order in wood.JOBS)
+	if not p.replacement.is_empty() and (not p.finish_source or available(p.order,p.target)==0 or filled):
 		p.apply_replacement()
-	elif p.order=="home" or stock>=rules.house_capacity:
+	elif p.order=="home" or filled or (p.mimic and not p.finish_source):
 		p.stop()
 
 func pick_up(w, p: Resident):
-	var count := mini(p.berry_limit()-p.cargo,ground[p.target])
-	ground[p.target] -= count
+	p.logs = p.order in wood.JOBS
+	var pile := wood.ground if p.logs else ground
+	var count := mini(p.load_limit()-p.cargo,pile[p.target])
+	pile[p.target] -= count
 	p.cargo += count
-	if ground[p.target]==0:
-		ground.erase(p.target)
-	# На дальнем маршруте или при усталости не ждём полной загрузки.
+	if pile[p.target]==0:
+		pile.erase(p.target)
 	var far: bool = p.cell.distance_to(w.placed.house)>rules.delivery_distance
 	var done := available(p.order,p.target)==0
 	p.finish_source = not done
-	p.delivering = done or p.cargo>=p.berry_limit() or p.fatigue()>=2 or (far and p.load_ratio()*100>=rules.early_delivery_percent)
+	p.delivering = p.logs or done or p.cargo>=p.load_limit() or p.fatigue()>=2 or (far and p.load_ratio()*100>=rules.early_delivery_percent)
+
+func gather(w, actor, cell: Vector2i) -> bool:
+	if ripe.get(cell,0)<=0 or not spend(actor,rules.gather_ap):
+		return false
+	var amount := mini(ripe[cell],rules.berry_batch)
+	ripe[cell] -= amount
+	if ripe[cell]==0:
+		growth[cell] = 0
+	ground[cell] = ground.get(cell,0)+amount
+	log_event(w,"%s  ·  собрано %d" % ["Лорд" if actor.kind=="lord" else actor.first_name,amount])
+	return true
+
+func end_work(p: Resident):
+	if p.replacement.is_empty():
+		p.stop()
+	else:
+		p.apply_replacement()
 
 func act_one(w, p: Resident) -> bool:
-	if stock>=rules.house_capacity and p.cargo==0:
-		log_event(w,"Дом полон  ·  сбор завершён")
-		if not p.replacement.is_empty() and p.replacement.action not in WORK:
-			p.apply_replacement()
-		else:
-			p.stop()
+	var logs := p.order in wood.JOBS
+	if full(logs) and p.cargo==0:
+		log_event(w,"Дом полон  ·  работа завершена")
+		end_work(p)
 		return false
-	if p.cargo>0 and (stock>=rules.house_capacity or available(p.order,p.target)==0):
+	if p.cargo>0 and (full(p.logs) or available(p.order,p.target)==0):
 		p.delivering = true
 		p.finish_source = false
 	if not p.delivering and not p.replacement.is_empty() and available(p.order,p.target)==0:
@@ -170,19 +217,31 @@ func act_one(w, p: Resident) -> bool:
 		return false
 	var slot := path_for(w,p)
 	if slot.is_empty():
-		if not p.delivering and candidates(w,p).is_empty():
+		if not p.delivering and not p.fetching and candidates(w,p).is_empty():
 			log_event(w,p.first_name+"  ·  зона пуста")
-			p.stop()
+			end_work(p)
 		else:
 			if not p.blocked:
 				log_event(w,p.first_name+"  ·  нет прохода")
 			p.blocked = true
 		return false
 	p.blocked = false
-	p.destination = slot.goal
-	if not p.delivering:
+	if not p.delivering and not p.fetching:
 		p.target = slot.anchor
+		if logs and not wood.ground.has(p.target) and wood.tool_for(p,wood.trees[p.target].stage)=="":
+			if wood.axes<=0:
+				log_event(w,p.first_name+"  ·  нет топора")
+				end_work(p)
+				return false
+			p.fetching = true
+			p.cutting = ""
+			slot = path_for(w,p)
+			if slot.is_empty():
+				p.blocked = true
+				return false
+	p.destination = slot.goal
 	if not slot.path.is_empty():
+		p.cutting = ""
 		if p.round_ap<p.travel_cost(p.sprint):
 			return false
 		return w.March.take_step(w,p,slot.path[0])
@@ -190,21 +249,34 @@ func act_one(w, p: Resident) -> bool:
 		if not spend(p,rules.unload_ap):
 			return false
 		unload(w,p)
-	elif ground.has(p.target):
+	elif p.fetching:
+		if wood.axes<=0:
+			log_event(w,p.first_name+"  ·  нет топора")
+			end_work(p)
+			return false
 		if not spend(p,rules.pickup_ap):
 			return false
-		pick_up(w,p)
-	else:
-		if not spend(p,rules.gather_ap):
+		wood.equip(w,p)
+		p.fetching = false
+	elif (wood.ground if logs else ground).has(p.target):
+		if not spend(p,rules.pickup_ap):
 			return false
-		var amount := mini(ripe[p.target],rules.berry_batch)
-		ripe[p.target] -= amount
-		if ripe[p.target]==0:
-			growth[p.target] = 0
-		ground[p.target] = amount
+		p.cutting = ""
+		pick_up(w,p)
+	elif logs:
+		if p.energy<rules.cut_energy or p.fatigue()>=3:
+			p.recovering = true
+			log_event(w,p.first_name+"  ·  отдых")
+			return false
+		if not wood.strike(w,p,p.target):
+			return false
+		p.cutting = wood.TASKS[wood.trees[p.target].stage] if wood.trees.has(p.target) and not wood.ground.has(p.target) else "За брёвнами"
+		p.finish_source = true
+	else:
+		if not gather(w,p,p.target):
+			return false
 		p.harvesting = true
 		p.finish_source = true
-		log_event(w,"%s  ·  собрано %d" % [p.first_name,amount])
 	return true
 
 func act(w, p: Resident) -> bool:

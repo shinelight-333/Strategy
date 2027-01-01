@@ -4,15 +4,24 @@ const LEAF := Color("a1e675")
 
 func _draw():
 	super()
-	if modal or details or results or arrival>=0 or world.residents.is_empty() or context.has_area():
+	if modal or details or results or arrival>=0 or context.has_area():
+		return
+	if object_open:
+		buttons.clear()
+		object_panel()
 		return
 	if zone_open:
 		buttons.clear()
 		zone_panel()
 		return
-	draw_journal()
-	if over_field() and not boxing and not dragging and not buttons.journal.has_point(pointer):
+	if not world.residents.is_empty():
+		draw_journal()
+	if over_field() and build=="" and not boxing and not dragging and not buttons.get("journal",Rect2()).has_point(pointer):
 		var cell := resource_at()
+		if world.wood.trees.has(cell) or world.wood.ground.has(cell):
+			if Input.is_physical_key_pressed(KEY_ALT) or work_mode in ["chop","carry"] or cursor_cell()==cell:
+				wood_info(cell)
+			return
 		if world.food.ripe.has(cell) or world.food.ground.has(cell):
 			tooltip(cell,Input.is_physical_key_pressed(KEY_ALT))
 
@@ -63,13 +72,9 @@ func zone_panel():
 	var zone := world.food.make_zone(zone_center,allow_outside)
 	var count := 0
 	var amount := 0
-	var sources := world.food.ground.duplicate()
-	if work_mode=="gather":
-		sources.merge(world.food.ripe)
-	for cell in sources:
-		if world.food.inside(world,zone,cell) and world.food.available(work_mode,cell)>0:
-			count += 1
-			amount += world.food.available(work_mode,cell)
+	for cell in world.food.sources(work_mode,zone,world):
+		count += 1
+		amount += world.food.available(work_mode,cell)
 	var required := not world.plot.has_point(zone_center) or members.any(func(p): return not world.plot.has_point(p.cell))
 	var allowed := allow_outside or not required
 	var box := Rect2(1031,58,397,453)
@@ -77,10 +82,14 @@ func zone_panel():
 	label(Vector2(1055,100),"Рабочая зона",26,GOLD)
 	button("zone_cancel",Rect2(1369,75,39,35),"×")
 	draw_rect(Rect2(1053,121,353,62),Color("0f334c"))
-	supply_icon(0 if work_mode=="gather" else 1,Vector2(1089,178),52)
-	label(Vector2(1130,147),"Сбор ягод" if work_mode=="gather" else "Перенос ягод",19,PALE)
+	if work_mode in world.wood.JOBS:
+		axe_icon(Vector2(1089,152),1.6)
+	else:
+		supply_icon(0 if work_mode=="gather" else 1,Vector2(1089,178),52)
+	label(Vector2(1130,147),world.food.TITLES[work_mode],19,PALE)
 	label(Vector2(1130,170),"Временная   ·   радиус %d м" % zone.radius,15,ICE)
-	label(Vector2(1056,217),"Участков с ягодами   %d    ·    Ягод   %d" % [count,amount],17)
+	var totals := "Целей   %d    ·    Древесина от %d" if work_mode in world.wood.JOBS else "Участков с ягодами   %d    ·    Ягод   %d"
+	label(Vector2(1056,217),totals % [count,amount],17)
 	label(Vector2(1056,252),"Работники    ·    %d" % members.size(),18,GOLD)
 	for i in mini(6,members.size()):
 		var p = members[i]
@@ -95,3 +104,66 @@ func zone_panel():
 		help = notice
 	draw_multiline_string(ThemeDB.fallback_font,Vector2(1057,398),help,HORIZONTAL_ALIGNMENT_LEFT,345,15,2,RED if not allowed or timeout>0 else MUTED)
 	button("zone_apply",Rect2(1055,436,348,51),"Применить    ·    Enter",true,allowed)
+
+func wood_info(cell: Vector2i):
+	var pos := (pointer+Vector2(-325 if pointer.x>745 else 34,-140)).clamp(Vector2(6,54),Vector2(1124,field_bottom()-240))
+	panel(Rect2(pos,Vector2(308,230)))
+	wood_icon(pos+Vector2(34,30),1.26)
+	label(pos+Vector2(66,37),world.wood.title(cell),21,GOLD)
+	if world.wood.trees.has(cell):
+		var t: Dictionary = world.wood.trees[cell]
+		label(pos+Vector2(18,70),"%s   ·   %d / %d" % [world.wood.STAGES[t.stage],t.done,t.data[t.stage]],17)
+		meter(pos+Vector2(18,81),270,9,t.done,t.data[t.stage],GOLD)
+		label(pos+Vector2(18,115),"Работники   %d / %d    ·    %d ОД" % [t.crew.size(),t.data.workers,world.rules.cut_ap],16)
+		label(pos+Vector2(18,140),"Выход от %d   ·   Силы за удар %d" % [t.data.stump if t.stage=="root" else t.data.logs,world.rules.cut_energy],16)
+	else:
+		label(pos+Vector2(18,85),"C   Перенести домой",17)
+	label(pos+Vector2(18,170),"На земле   %d    ·    по %.1f кг" % [world.wood.ground.get(cell,0),world.rules.log_weight],16,LEAF)
+	label(pos+Vector2(18,206),"ПКМ   Действия" if world.plot.has_point(cell) else "За границей владения",16,ICE)
+
+func object_action() -> String:
+	if world.food.ripe.has(menu_target):
+		return "gather"
+	if world.wood.trees.has(menu_target):
+		return "root" if world.wood.trees[menu_target].stage=="root" else "chop"
+	return ""
+
+func object_panel():
+	var berries := world.food.ripe.has(menu_target)
+	var action := object_action()
+	var near := world.March.distance(world.lord.cell,menu_target)<=1
+	var ready := world.can_work(action,menu_target)
+	var have := world.lord.axe>0
+	var pos := Vector2(26 if field.to_global(iso(menu_target)).x>800 else 1014,63)
+	panel(Rect2(pos,Vector2(402,420)))
+	var title := "Ягодный куст" if berries else world.wood.title(menu_target)
+	if berries:
+		supply_icon(0,pos+Vector2(43,65),45)
+	else:
+		wood_icon(pos+Vector2(43,39),1.6)
+	label(pos+Vector2(86,47),title,24,GOLD)
+	button("object_close",Rect2(pos+Vector2(342,17),Vector2(40,35)),"×")
+	var amount: int = world.food.ground.get(menu_target,0) if berries else world.wood.ground.get(menu_target,0)
+	var verb := "Собрать ягоды"
+	if berries:
+		var ripe: int = world.food.ripe[menu_target]
+		label(pos+Vector2(24,92),"Созрело  %d / %d" % [ripe,world.rules.berry_max],18)
+		meter(pos+Vector2(24,104),354,11,ripe,world.rules.berry_max,RED)
+		label(pos+Vector2(24,146),"За сбор   %d ОД" % world.rules.gather_ap,17,ICE)
+	elif ready:
+		var t: Dictionary = world.wood.trees[menu_target]
+		verb = {"fell":"Рубить","process":"Обработать ствол","root":"Выкорчевать пень"}[t.stage]
+		label(pos+Vector2(24,92),"%s   %d / %d     ·     Мест   %d" % [world.wood.STAGES[t.stage],t.done,t.data[t.stage],t.data.workers],17)
+		meter(pos+Vector2(24,104),354,11,t.done,t.data[t.stage],GOLD)
+		label(pos+Vector2(24,146),"Удар   %d ОД    ·    %d сил    ·    Выход от %d" % [world.rules.cut_ap,world.rules.cut_energy,t.data.stump if action=="root" else t.data.logs],16,ICE)
+	label(pos+Vector2(24,179),"На земле   %d     ·     До цели   %.1f м" % [amount,world.lord.cell.distance_to(menu_target)],17)
+	label(pos+Vector2(24,210),"Топор   %d / %d    ·    В доме   %d" % [world.lord.axe,world.wood.tools.axe.durability,world.wood.axes],17,GOLD)
+	button("axe",Rect2(pos+Vector2(24,229),Vector2(354,42)),"Взять топор у дома",false,not have and world.wood.axes>0)
+	button("approach",Rect2(pos+Vector2(24,280),Vector2(354,42)),"Подойти к цели",not near,not near)
+	button("personal",Rect2(pos+Vector2(24,331),Vector2(354,45)),verb if ready else "Нет работы",true,near and ready and (have or berries))
+	var hint_text := "Лорд   ·   Esc для отмены"
+	if not berries and not have:
+		hint_text = "Сначала установите дом" if not world.placed.has("house") else "Возьмите топор в доме" if world.wood.axes else "В доме нет запасных топоров"
+	elif not near:
+		hint_text = "Для работы подойдите к цели"
+	label(pos+Vector2(201,400),hint_text,15,MUTED,true)

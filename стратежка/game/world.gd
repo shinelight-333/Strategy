@@ -5,6 +5,8 @@ const Resident = preload("res://game/resident.gd")
 const March = preload("res://game/march.gd")
 const Harvest = preload("res://game/harvest.gd")
 var food := Harvest.new()
+var wood := food.wood
+var work := {}
 const MAP := Rect2i(-32, -32, 65, 65)
 const DAY := 1440
 var rules := {}
@@ -52,7 +54,10 @@ func _init():
 	talents.assign(table("talents").values())
 	buildings = table("buildings")
 	professions = table("professions")
+	wood.setup(self)
 	for job in professions.values():
+		job.durability = wood.tools[job.tool].durability
+		job.tool = wood.tools[job.tool].title
 		job.art = load("res://art/%s.tres" % job.id)
 		if not job.art or not job.has_all(Resident.ATTRIBUTES):
 			push_error("Не хватает данных профессии " + job.id)
@@ -100,6 +105,7 @@ func _init():
 				paths.set_point_solid(p, false)
 
 	food.setup(rules,objects)
+	wood.populate(self)
 
 func bank(y: int) -> int:
 	return 16 + roundi(2 * sin(y * 0.27))
@@ -139,6 +145,7 @@ func place(id: String, p: Vector2i) -> String:
 	inventory.erase("Свиток «%s»" % buildings[id].title)
 	paths.fill_solid_region(footprint(id, p))
 	if id == "house":
+		wood.axes = wood.tools.axe.stock
 		inventory.erase("Ядро территории")
 	if id == "dome":
 		dome_end = elapsed() + DAY * rules.shield_days
@@ -251,15 +258,96 @@ func recall_group(number: int) -> Array:
 	return residents.filter(func(p): return p.uid in ids and p.hp>0)
 
 func issue(members: Array, action: String, target := Vector2i.ZERO, running := false, outside := false) -> String:
-	return March.issue(self,members,action,target,running,outside)
+	var error := March.issue(self,members,action,target,running,outside)
+	if error=="" and action=="repeat" and not work.is_empty():
+		imitate(members)
+	return error
+
+func imitate(members: Array):
+	var helpers := members.filter(func(p): return p.mimic and p.hp>0)
+	if helpers.is_empty():
+		return
+	var allowed := helpers.filter(func(p): return plot.has_point(p.cell) and plot.has_point(work.cell))
+	if allowed.size()!=helpers.size():
+		food.log_event(self,"Вне зоны  ·  нужен приказ")
+	if not allowed.is_empty():
+		var error := food.issue(self,allowed,work.action,work.cell,false,false,true)
+		if error!="":
+			food.log_event(self,error)
+
+func approach_path(cell: Vector2i, radius: int) -> Array[Vector2i]:
+	var shortest: Array[Vector2i] = []
+	if March.distance(lord.cell,cell)<=radius:
+		return shortest
+	for x in range(-radius,radius+1):
+		for y in range(-radius,radius+1):
+			if maxi(absi(x),absi(y))!=radius:
+				continue
+			var path := route(cell+Vector2i(x,y))
+			if not path.is_empty() and (shortest.is_empty() or path.size()<shortest.size()):
+				shortest = path
+	return shortest
+
+func take_axe() -> String:
+	if not placed.has("house") or March.distance(lord.cell,placed.house)>buildings.house.radius+1:
+		return "Подойдите к дому"
+	if lord.axe>0 or wood.axes==0:
+		return "Нет доступного топора"
+	open_action(rules.pickup_ap)
+	if not wood.equip(self,lord):
+		return "Топоры закончились"
+	food.spend(lord,rules.pickup_ap)
+	close_action()
+	return ""
+
+func can_work(action: String, cell: Vector2i) -> bool:
+	if action=="gather":
+		return food.ripe.get(cell,0)>0
+	return wood.trees.has(cell) and (wood.trees[cell].stage=="root")==(action=="root")
+
+func start_work(action: String, cell: Vector2i) -> String:
+	if action not in ["gather","chop","root"] or not can_work(action,cell):
+		return "Работа уже закончена"
+	if March.distance(lord.cell,cell)>1:
+		return "Сначала подойдите к цели"
+	if action!="gather" and lord.axe<=0:
+		return "Возьмите топор в доме"
+	work = {"action":action,"cell":cell}
+	imitate(residents)
+	return ""
+
+func work_step() -> String:
+	if work.is_empty():
+		return ""
+	var cell: Vector2i = work.cell
+	var berries: bool = work.action=="gather"
+	if March.distance(lord.cell,cell)>1 or not can_work(work.action,cell):
+		work.clear()
+		return "Работа завершена"
+	if not berries and (lord.axe<=0 or lord.energy<rules.cut_energy):
+		work.clear()
+		return "Нужен новый топор" if lord.axe<=0 else "Не хватает сил  ·  Пробел для отдыха"
+	open_action(rules.gather_ap if berries else rules.cut_ap)
+	# Житель с большей инициативой мог закончить объект в этом круге.
+	if can_work(work.action,cell):
+		var success := food.gather(self,lord,cell) if berries else wood.strike(self,lord,cell)
+		if not success:
+			work.clear()
+			return "Все места заняты"
+		close_action()
+	if not can_work(work.action,cell):
+		work.clear()
+		return "Работа завершена  ·  добыча на земле"
+	return ""
 
 func ready_to_act(p: Resident) -> bool:
 	return food.can_act(p) if food.working(p) else March.moving(p)
 
-func carried() -> int:
+func carried(logs := false) -> int:
 	var total := 0
 	for p in residents:
-		total += p.cargo
+		if p.logs==logs:
+			total += p.cargo
 	return total
 
 func precedes(a: Actor, b: Actor) -> bool:
@@ -283,6 +371,7 @@ func play_part(before_lord: bool) -> bool:
 	return moved
 
 func begin_next_round():
+	wood.begin_round()
 	var number := lord.round_number+1
 	lord.begin_round(number)
 	for p in residents:
@@ -310,6 +399,8 @@ func finish_turn():
 			actor.begin_turn()
 	lord_active = false
 	turn += 1
+	wood.begin_round()
+	wood.grow(self)
 	food.grow()
 	if dome_end > 0 and elapsed() >= dome_end:
 		paths.fill_solid_region(footprint("dome", placed.dome), false)
@@ -325,6 +416,14 @@ func step(target: Vector2i, running: bool) -> String:
 	var cost := lord.travel_cost(running)
 	if cost > mini(lord.budget(),rules.round_limit):
 		return "Шаг дороже доступного лимита ОД"
+	open_action(cost)
+	if not free_cell(target):
+		return "Клетку уже заняли"
+	lord.move_to(target, running)
+	close_action()
+	return ""
+
+func open_action(cost: int):
 	if lord.ap < cost:
 		finish_turn()
 	elif lord.round_ap < cost:
@@ -333,12 +432,10 @@ func step(target: Vector2i, running: bool) -> String:
 	if not lord_active:
 		play_part(true)
 		lord_active = true
-	if not free_cell(target):
-		return "Клетку уже заняли"
-	lord.move_to(target, running)
+
+func close_action():
 	if lord.ap < mini(rules.run_ap, rules.walk_ap):
 		finish_turn()
 	elif lord.round_ap < mini(rules.run_ap, rules.walk_ap):
 		play_part(false)
 		begin_next_round()
-	return ""

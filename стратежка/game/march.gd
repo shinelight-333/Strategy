@@ -87,7 +87,7 @@ static func find_slot(w, p: Resident, action: String, anchor: Vector2i, taken: D
 			break
 	choices.sort_custom(func(a,b): return scores[a]<scores[b])
 	for goal in choices:
-		var path := route(w,p,goal)
+		var path := route(w,p,goal,p.mimic and action=="follow")
 		if goal==p.cell or not path.is_empty():
 			return {"goal":goal,"path":path}
 	return {}
@@ -113,6 +113,9 @@ static func plan(w, members: Array, action: String, target: Vector2i) -> Diction
 	return slots
 
 static func issue(w, members: Array, action: String, target: Vector2i, running: bool, outside: bool) -> String:
+	var repeat_lord := action=="repeat"
+	if repeat_lord:
+		action = "follow"
 	if members.is_empty():
 		return "Выберите жителей"
 	if action not in TRAVEL and action not in ["rest","stop"] and action not in w.food.WORK:
@@ -130,6 +133,7 @@ static func issue(w, members: Array, action: String, target: Vector2i, running: 
 		if slots.is_empty():
 			return "Нет пути для всей группы. Выберите другую клетку"
 	for p in members:
+		p.mimic = repeat_lord
 		if action == "stop":
 			p.stop()
 		elif action == "rest":
@@ -156,10 +160,12 @@ static func take_step(w, p: Resident, next: Vector2i) -> bool:
 
 static func path_for(w, p: Resident) -> Dictionary:
 	var anchor: Vector2i = w.lord.cell if p.order=="follow" else p.target
+	if p.mimic and p.order=="follow" and not w.plot.has_point(anchor):
+		return {}
 	if anchor == p.target:
 		if p.cell == p.destination:
 			return {"goal":p.cell,"path":[]}
-		var path := route(w,p,p.destination)
+		var path := route(w,p,p.destination,p.mimic and p.order=="follow")
 		if not path.is_empty():
 			return {"goal":p.destination,"path":path}
 	var taken := {}
