@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Resident = preload("res://game/resident.gd")
-const TRAVEL := ["move","home","follow"]
+const TRAVEL := ["move","home","follow","meet"]
 
 # Решётка уже содержит других жителей. На время поиска освобождаем
 # исходную клетку и учитываем лорда так же, как остальных участников.
@@ -52,11 +52,15 @@ static func find_slot(w, p: Resident, action: String, anchor: Vector2i, taken: D
 		start = w.buildings.house.radius+1
 	elif action == "follow":
 		start = w.rules.follow_radius
+	elif action == "meet":
+		start = 1
 	var choices: Array[Vector2i] = []
 	var scores := {}
 	var limit: int = w.rules.formation_radius
 	if action in ["follow","home"]:
 		limit = start+1
+	elif action=="meet":
+		limit = start
 	for radius in range(start,maxi(start,limit)+1):
 		for x in range(-radius,radius+1):
 			for y in range(-radius,radius+1):
@@ -96,7 +100,7 @@ static func plan(w, members: Array, action: String, target: Vector2i) -> Diction
 	var anchor := target
 	if action == "home":
 		anchor = w.placed.house
-	elif action == "follow":
+	elif action in ["follow","meet"]:
 		anchor = w.lord.cell
 	if action == "move" and (not w.free_cell(anchor) or anchor==w.lord.cell):
 		return {}
@@ -139,7 +143,7 @@ static func issue(w, members: Array, action: String, target: Vector2i, running: 
 		elif action == "rest":
 			p.assign(action,p.cell,p.cell,false)
 		else:
-			var anchor: Vector2i = w.lord.cell if action=="follow" else w.placed.house if action=="home" else target
+			var anchor: Vector2i = w.lord.cell if action in ["follow","meet"] else w.placed.house if action=="home" else target
 			p.assign(action,anchor,slots[p].goal,running)
 	return ""
 
@@ -159,7 +163,7 @@ static func take_step(w, p: Resident, next: Vector2i) -> bool:
 	return true
 
 static func path_for(w, p: Resident) -> Dictionary:
-	var anchor: Vector2i = w.lord.cell if p.order=="follow" else p.target
+	var anchor: Vector2i = w.lord.cell if p.order in ["follow","meet"] else p.target
 	if p.mimic and p.order=="follow" and not w.plot.has_point(anchor):
 		return {}
 	if anchor == p.target:
@@ -184,13 +188,15 @@ static func act(w, p: Resident) -> bool:
 		if p.blocked:
 			break
 		p.destination = slot.goal
-		if p.order=="follow":
+		if p.order in ["follow","meet"]:
 			p.target = w.lord.cell
 		if not slot.path.is_empty():
 			if not take_step(w,p,slot.path[0]):
 				break
 			moved = true
 		if p.cell == p.destination:
+			if p.order=="meet":
+				w.food.log_event(w,p.first_name+"  ·  у лорда за предметом","Жители",true)
 			if p.order!="follow":
 				p.stop()
 			break

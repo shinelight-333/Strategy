@@ -139,9 +139,10 @@ func draw_timber(hover: Vector2i):
 		var t: Dictionary = world.wood.trees[cell]
 		if t.stage!="fell":
 			oval(pos,Vector2(21,8),Color("34232c"))
-			draw_line(pos,pos-Vector2(0,13),Color("7d4125"),29)
-			for i in 3:
-				oval(pos-Vector2(0,13),Vector2(17,8)*(1.0-i*0.26),[Color("4b2a1c"),Color("ffcd75"),Color("c27a3c")][i])
+			if not t.get("detached",false):
+				draw_line(pos,pos-Vector2(0,13),Color("7d4125"),29)
+				for i in 3:
+					oval(pos-Vector2(0,13),Vector2(17,8)*(1.0-i*0.26),[Color("4b2a1c"),Color("ffcd75"),Color("c27a3c")][i])
 			if t.stage=="process":
 				var tip := pos+Vector2(32,8)
 				draw_line(pos-Vector2(30,20),tip,Color("422619"),22,true)
@@ -177,6 +178,10 @@ func pile_position(cell: Vector2i) -> Vector2:
 	return pos+offset
 
 func draw_piles():
+	for cell in world.inventory.ground:
+		var at := pile_position(cell)+Vector2(0,-17)
+		diamond(at,Vector2(21,17),INK,GOLD)
+		item_icon(world.inventory.ground[cell][0].id,at,0.8)
 	for cell in world.wood.ground:
 		var pos := pile_position(cell)
 		wood_icon(pos,1.5)
@@ -203,6 +208,13 @@ func _draw():
 					var start := Vector2(sign_x*land.x*(1-t),-land.y*t)
 					draw_line(start,start+Vector2(-sign_x*land.x,land.y),Color("ccfff344"),1,true)
 	draw_supplies()
+	if game.dropping:
+		var r: int = world.rules.inventory_radius
+		for x in range(-r,r+1):
+			for y in range(-r,r+1):
+				var cell: Vector2i = world.lord.cell+Vector2i(x,y)
+				if world.inventory.drop_error(world,cell,game.basket)=="":
+					diamond(iso(cell),TILE,Color("53f7fc88") if cell==focus else Color("28d4ff33"),ICE,2)
 	if game.over_field() and not game.modal and not game.zone_open and (not game.inspecting() or game.targeting):
 		if build == "" and world.MAP.has_point(focus):
 			diamond(iso(focus),TILE,Color("e9ffef2d"),PALE if world.free_cell(focus) else Color.SALMON,1.5)
@@ -262,6 +274,8 @@ func portal_light(p: Vector2):
 		draw_circle(p,19*i,Color(ICE,flash*0.15))
 	for i in 24:
 		var phase := fmod(game.arrival*1.6+i*0.13,1.0)
+		if phase>0.95:
+			continue
 		var offset := Vector2.from_angle(i*2.4)*phase*135
 		diamond(p+offset,Vector2(3,8)*(1.0-phase),Color.WHITE)
 

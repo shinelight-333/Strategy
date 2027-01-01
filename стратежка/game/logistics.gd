@@ -111,7 +111,7 @@ func awaiting(w, p) -> bool:
 	return false
 
 func add_yard(w, cell: Vector2i) -> String:
-	if not w.plot.has_point(cell) or not w.free_cell(cell) or w.lord.cell==cell or yards.has(cell) or w.food.ground.has(cell) or w.wood.ground.has(cell):
+	if not w.plot.has_point(cell) or not w.free_cell(cell) or w.lord.cell==cell or yards.has(cell) or w.food.ground.has(cell) or w.wood.ground.has(cell) or w.inventory.ground.has(cell):
 		return "Выберите свободную клетку внутри владения"
 	yards[cell] = {"berries":0,"logs":0}
 	w.food.log_event(w,"Открыта площадка  "+str(cell),"Поселение")

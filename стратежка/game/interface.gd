@@ -128,7 +128,7 @@ func _draw():
 		status = "Владение   /   " + world.ranks.wood.title + " ранг"
 	if world.residents.is_empty() or arrival >= 0:
 		label(Vector2(52,31),status,19,GOLD)
-		label(Vector2(402,30),"Ядро   %d       Свитки   %d" % [int(world.inventory.has("Ядро территории")),world.buildings.size()-world.placed.size()],18)
+		label(Vector2(402,30),"Ядро   %d       Свитки   %d" % [world.inventory.count("core"),world.buildings.size()-world.placed.size()],18)
 	else:
 		var idle := world.residents.filter(func(p): return p.order=="").size()
 		label(Vector2(48,21),"Владение",15,GOLD)
@@ -186,6 +186,8 @@ func lord_panel():
 	label(Vector2(427,789),"ОД на ход   %d       Круг %d   ·   %d ОД" % [lord.ap,lord.round_number,lord.round_ap],17,ICE)
 	label(Vector2(712,690),["Бодрый","В норме","Уставший","Измотан","Истощён"][lord.fatigue()],15)
 	for i in world.buildings.size():
+		if not world.residents.is_empty():
+			break
 		var id: String = world.buildings.keys()[i]
 		var item: Dictionary = world.buildings[id]
 		var r := Rect2(865+i*126,678,116,88)
@@ -202,7 +204,8 @@ func lord_panel():
 	button("wait",Rect2(1250,678,170,39),"Ждать   ·   Пробел")
 	button("run",Rect2(1250,727,170,39),"Бег   ·   Shift" if running else "Шаг   ·   Shift",running)
 	button("grid",Rect2(865,774,116,25),"Сетка   G",grid)
-	button("view",Rect2(991,774,368,25),"К лорду   Tab" if territory else "Обзор из дома   Tab",territory, world.placed.has("house"))
+	button("view",Rect2(991,774,206,25),"К лорду   Tab" if territory else "Обзор из дома   Tab",territory, world.placed.has("house"))
+	button("bag",Rect2(1207,774,152,25),"Инвентарь   E")
 	label(Vector2(1390,792),["−","1×","+"][zoom],16,ICE,true)
 	if arrival < 0 and not results and not details:
 		hint()

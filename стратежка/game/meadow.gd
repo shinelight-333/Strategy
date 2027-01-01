@@ -1,4 +1,4 @@
-extends "res://game/work_ui.gd"
+extends "res://game/inventory_ui.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
@@ -96,12 +96,12 @@ func walk(to: Vector2i):
 	cooldown = 0.095 if running else 0.16
 
 func inspecting() -> bool:
-	return arrival >= 0 or results or selected != null or zone_open or overlay!=""
+	return arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open
 
 func _input(event):
 	if arrival >= 0:
 		return
-	if work_input(event):
+	if bag_input(event) or work_input(event):
 		return
 	if object_open:
 		if (event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT):
@@ -392,13 +392,13 @@ func finish_approach():
 
 func cancel():
 	auto_goal = ""
-	world.work.clear()
+	world.end_work()
 	route.clear()
 	build = ""
 	timeout = 0
 
 func command(id: String):
-	if work_command(id):
+	if bag_command(id) or work_command(id):
 		return
 	if id=="journal":
 		journal_folded = not journal_folded
@@ -431,7 +431,7 @@ func command(id: String):
 		first_summon()
 		return
 	if world.buildings.has(id) and not world.placed.has(id):
-		world.work.clear()
+		world.end_work()
 		auto_goal = ""
 		route.clear()
 		build = "" if build==id else id
@@ -455,7 +455,7 @@ func command(id: String):
 				zoom = 1
 
 func select_cell(cell: Vector2i):
-	world.work.clear()
+	world.end_work()
 	auto_goal = ""
 	timeout = 0
 	if build != "":

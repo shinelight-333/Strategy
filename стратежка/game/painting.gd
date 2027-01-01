@@ -34,6 +34,33 @@ func axe_icon(pos: Vector2, size: float):
 	draw_polyline(blade,INK,2*size,true)
 	draw_line(blade[2]-Vector2(0,2)*size,blade[3]-Vector2(0,2)*size,Color.WHITE,2*size,true)
 
+func item_icon(id: String, p: Vector2, s: float):
+	match id:
+		"berries": supply_icon(0,p+Vector2(0,19)*s,37*s)
+		"logs","trunk": wood_icon(p,s)
+		"axe": axe_icon(p,s)
+		"horn": sprite(preload("res://art/commands.tres").get_frame_texture("default",2),p+Vector2(0,17)*s,34*s)
+		"knife":
+			draw_line(p+Vector2(-12,12)*s,p,Color("be7843"),5*s,true)
+			draw_colored_polygon(PackedVector2Array([p+Vector2(-6,1)*s,p+Vector2(14,-15)*s,p+Vector2(9,-3)*s,p+Vector2(-1,6)*s]),PALE)
+			draw_line(p+Vector2(-10,-3)*s,p+Vector2(3,10)*s,GOLD,3*s,true)
+		"clothes":
+			var shape := PackedVector2Array()
+			for v in [Vector2(-5,-13),Vector2(-12,-10),Vector2(-17,0),Vector2(-10,4),Vector2(-8,0),Vector2(-9,13),Vector2(9,13),Vector2(8,0),Vector2(10,4),Vector2(17,0),Vector2(12,-10),Vector2(5,-13),Vector2(0,-6),Vector2(-5,-13)]:
+				shape.append(p+v*s)
+			draw_colored_polygon(shape,Color("2d7f9c"))
+			draw_polyline(shape,PALE,s,true)
+			draw_line(p+Vector2(-8,5)*s,p+Vector2(8,5)*s,GOLD,3*s,true)
+		"rock":
+			draw_colored_polygon(PackedVector2Array([p+Vector2(-15,8)*s,p+Vector2(-9,-9)*s,p+Vector2(5,-12)*s,p+Vector2(15,9)*s,p+Vector2(-4,12)*s]),MUTED)
+			draw_line(p+Vector2(-9,-9)*s,p+Vector2(4,-11)*s,PALE,3*s,true)
+		"core": diamond(p,Vector2(11,17)*s,ICE,PALE,2)
+		_:
+			draw_rect(Rect2(p-Vector2(10,13)*s,Vector2(20,26)*s),GOLD)
+			for y in [-12,12]:
+				draw_line(p+Vector2(-14,y)*s,p+Vector2(14,y)*s,Color("c98840"),4*s,true)
+			diamond(p,Vector2(6,7)*s,Color("b8452d"),PALE)
+
 static func iso(cell: Vector2) -> Vector2:
 	return Vector2(cell.x - cell.y, cell.x + cell.y) * TILE
 

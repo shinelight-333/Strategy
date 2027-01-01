@@ -75,3 +75,7 @@ logs_yard_turns,2880
 logs_house_turns,8640
 logs_cargo_turns,2880
 history_limit,500
+inventory_radius,2
+equip_ap,10
+handoff_ap,15
+exchange_ap,15

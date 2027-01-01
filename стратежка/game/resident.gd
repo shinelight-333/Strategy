@@ -53,6 +53,7 @@ var task: String:
 			"move": return "Бежит к цели" if sprint else "Идёт к цели"
 			"follow": return "Повторяет" if mimic else "С лордом"
 			"home": return "Возвращается"
+			"meet": return "К лорду"
 		return "Ждёт приказа"
 
 func capacity() -> float:

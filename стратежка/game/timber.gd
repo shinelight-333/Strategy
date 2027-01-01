@@ -8,7 +8,17 @@ var tools: Dictionary
 var trees := {}
 var ground := {}
 var stock := 0
-var axes := 0
+var rack: Array[Dictionary] = []
+var next_id := -1
+var axes: int:
+	get:
+		return rack.size()
+	set(count):
+		while rack.size()<count:
+			rack.append({"uid":next_id,"id":"axe","amount":1,"rank":"wood","durability":tools.axe.durability})
+			next_id -= 1
+		while rack.size()>count:
+			rack.pop_back()
 var bonus_remainder := 0
 var revision := 0
 
@@ -58,8 +68,11 @@ func tool_for(p, stage: String) -> String:
 func equip(w, p) -> bool:
 	if p.axe>0 or axes<=0 or not w.placed.has("house") or w.March.distance(p.cell,w.placed.house)>w.buildings.house.radius+1:
 		return false
-	axes -= 1
-	p.axe = tools.axe.durability
+	var item: Dictionary = rack.pop_back()
+	if p.kind=="lord":
+		w.inventory.add(item)
+	else:
+		p.axe = item.durability
 	w.food.log_event(w,("Лорд" if p.kind=="lord" else p.first_name)+"  ·  взят топор","Инструменты")
 	return true
 
@@ -119,7 +132,7 @@ func strike(w, p, cell: Vector2i) -> bool:
 	if p.kind!="lord":
 		w.logistics.record(p.zone,"mine",amount)
 	w.food.log_event(w,"Древесина на земле +%d" % amount)
-	if t.stage=="process":
+	if t.stage=="process" and not t.get("detached",false):
 		t.stage = "root"
 	else:
 		trees.erase(cell)
@@ -155,7 +168,7 @@ func grow(w):
 	for parent in seeds:
 		for dir in [Vector2i.RIGHT,Vector2i.UP,Vector2i.LEFT,Vector2i.DOWN]:
 			var target: Vector2i = parent+dir*2
-			if not w.free_cell(target) or target==w.lord.cell or ground.has(target) or w.food.ground.has(target) or w.logistics.yards.has(target):
+			if not w.free_cell(target) or target==w.lord.cell or ground.has(target) or w.food.ground.has(target) or w.logistics.yards.has(target) or w.inventory.ground.has(target):
 				continue
 			if target.x in [w.bank(target.y),w.bank(target.y)+1]:
 				continue

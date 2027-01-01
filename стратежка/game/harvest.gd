@@ -19,11 +19,11 @@ func setup(settings: Dictionary, objects: Dictionary):
 			ripe[cell] = rules.berry_max
 			growth[cell] = 0
 
-func log_event(w, message: String, category := "Добыча"):
+func log_event(w, message: String, category := "Добыча", open_inventory := false):
 	var mins: int = (rules.start_minutes+w.elapsed())%1440
 	var clock := "%02d:%02d" % [int(mins/60.0),mins%60]
 	journal.push_front(clock+"   "+message)
-	history.push_front({"day":1+floori((rules.start_minutes+w.elapsed())/1440.0),"clock":clock,"category":category,"text":message})
+	history.push_front({"day":1+floori((rules.start_minutes+w.elapsed())/1440.0),"clock":clock,"category":category,"text":message,"inventory":open_inventory})
 	if journal.size()>rules.history_limit:
 		journal.pop_back()
 		history.pop_back()

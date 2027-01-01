@@ -1,6 +1,6 @@
 extends "res://game/supplies_ui.gd"
 
-const CATEGORIES := ["Поселение","Жители","Приказы","Добыча","Доставка","Проблемы","Потери","Инструменты"]
+const CATEGORIES := ["Поселение","Жители","Приказы","Добыча","Доставка","Проблемы","Потери","Инструменты","Инвентарь"]
 const ROWS := 8
 var page := 0
 var original_name := ""
@@ -31,7 +31,9 @@ func _draw():
 			label(pos+Vector2(21,97),"Свободно  %d   ·   Z   Управление" % world.logistics.room(world,cursor_cell()),15,ICE)
 
 func work_input(event) -> bool:
-	if modal or details or results or object_open or context.has_area() or world.residents.is_empty():
+	if modal or details or results or object_open or context.has_area():
+		return false
+	if world.residents.is_empty() and overlay!="history" and not (event is InputEventKey and event.physical_keycode==KEY_K):
 		return false
 	if event is InputEventKey and event.pressed:
 		var code: int = event.physical_keycode
@@ -151,6 +153,10 @@ func cycle_role(p):
 		crew.erase(p)
 
 func work_command(id: String) -> bool:
+	if id.begins_with("open_bag_"):
+		overlay = ""
+		call("open_bag")
+		return true
 	if id in ["zones","history","yard"]:
 		overlay = id
 		pending_remove = ""
@@ -415,4 +421,6 @@ func history_panel():
 		label(Vector2(557,y+34),event.category,16,tint)
 		var font_size := 17 if event.text.length()<51 else 14
 		label(Vector2(700,y+34),event.text,font_size)
+		if event.get("inventory",false):
+			button("open_bag_"+str(i),Rect2(1152,y+7,124,41),"Открыть")
 	label(Vector2(155,710),"Фильтры действуют и в компактном журнале.   K   ·   Закрыть",16,MUTED)

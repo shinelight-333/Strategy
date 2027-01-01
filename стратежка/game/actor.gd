@@ -21,7 +21,19 @@ var round_ap: int
 var round_number: int
 var activity := 0
 var tie_break := 0
-var axe := 0
+var pack
+var axe := 0:
+	get:
+		if pack!=null:
+			return pack.tool().get("durability",0)
+		return axe
+	set(value):
+		if pack!=null:
+			var tool: Dictionary = pack.tool()
+			if not tool.is_empty():
+				tool.durability = value
+		else:
+			axe = value
 var broken_axes := 0
 
 func _init(settings: Dictionary):

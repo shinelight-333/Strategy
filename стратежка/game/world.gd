@@ -16,7 +16,7 @@ var talents: Array[Dictionary]
 var buildings: Dictionary
 var objects := {}
 var placed := {}
-var inventory := ["Обычная одежда", "Нож", "Сигнальный рог", "Ядро территории"]
+var inventory := preload("res://game/inventory.gd").new()
 var plot: Rect2i
 var lord: Actor
 var residents: Array[Resident] = []
@@ -69,13 +69,14 @@ func _init():
 	traits = table("traits")
 	names = table("names")
 	for b in buildings.values():
-		inventory.append("Свиток «%s»" % b.title)
 		if b.id != "dome":
 			b.texture = load("res://art/%s.tres" % b.id)
 			if not b.texture:
 				push_error("Нет графики для " + b.id)
 	plot = Rect2i(-Vector2i.ONE * int(rules.plot_side / 2.0), Vector2i.ONE * rules.plot_side)
 	lord = Actor.new(rules)
+	inventory.setup(self)
+	lord.pack = inventory
 	var weights := PackedFloat32Array()
 	for gift in talents:
 		gift.description = gift.description.format(gift)
@@ -134,7 +135,8 @@ func placement_error(id: String, p: Vector2i) -> String:
 		return "Здесь стоит лорд"
 	for x in range(area.position.x, area.end.x):
 		for y in range(area.position.y, area.end.y):
-			if not free_cell(Vector2i(x, y)) or logistics.yards.has(Vector2i(x,y)):
+			var cell := Vector2i(x,y)
+			if not free_cell(cell) or logistics.yards.has(cell) or inventory.ground.has(cell) or food.ground.has(cell) or wood.ground.has(cell):
 				return "Место занято"
 	return ""
 
@@ -143,11 +145,11 @@ func place(id: String, p: Vector2i) -> String:
 	if error != "":
 		return error
 	placed[id] = p
-	inventory.erase("Свиток «%s»" % buildings[id].title)
+	inventory.consume(id)
 	paths.fill_solid_region(footprint(id, p))
 	if id == "house":
 		wood.axes = wood.tools.axe.stock
-		inventory.erase("Ядро территории")
+		inventory.consume("core")
 	if id == "dome":
 		dome_end = elapsed() + DAY * rules.shield_days
 	food.log_event(self,"Построено  ·  "+buildings[id].title,"Поселение")
@@ -295,6 +297,8 @@ func take_axe() -> String:
 		return "Подойдите к дому"
 	if lord.axe>0 or wood.axes==0:
 		return "Нет доступного топора"
+	if inventory.free_space(self)<inventory.catalog.axe.litres:
+		return inventory.overflow(self,0)
 	open_action(rules.pickup_ap)
 	if not wood.equip(self,lord):
 		return "Топоры закончились"
@@ -314,9 +318,15 @@ func start_work(action: String, cell: Vector2i) -> String:
 		return "Сначала подойдите к цели"
 	if action!="gather" and lord.axe<=0:
 		return "Возьмите топор в доме"
+	if action!="gather":
+		inventory.active_tool = inventory.tool().uid
 	work = {"action":action,"cell":cell}
 	imitate(residents)
 	return ""
+
+func end_work():
+	work.clear()
+	inventory.active_tool = 0
 
 func work_step() -> String:
 	if work.is_empty():
@@ -324,21 +334,21 @@ func work_step() -> String:
 	var cell: Vector2i = work.cell
 	var berries: bool = work.action=="gather"
 	if March.distance(lord.cell,cell)>1 or not can_work(work.action,cell):
-		work.clear()
+		end_work()
 		return "Работа завершена"
 	if not berries and (lord.axe<=0 or lord.energy<rules.cut_energy):
-		work.clear()
+		end_work()
 		return "Нужен новый топор" if lord.axe<=0 else "Не хватает сил  ·  Пробел для отдыха"
 	open_action(rules.gather_ap if berries else rules.cut_ap)
 	# Житель с большей инициативой мог закончить объект в этом круге.
 	if can_work(work.action,cell):
 		var success := food.gather(self,lord,cell) if berries else wood.strike(self,lord,cell)
 		if not success:
-			work.clear()
+			end_work()
 			return "Все места заняты"
 		close_action()
 	if not can_work(work.action,cell):
-		work.clear()
+		end_work()
 		return "Работа завершена  ·  добыча на земле"
 	return ""
 

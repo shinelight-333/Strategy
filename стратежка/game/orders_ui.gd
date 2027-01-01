@@ -290,6 +290,8 @@ func _draw():
 			hint_text = preview_text+"       Пробел   ·   Ждать"
 		if not selected.replacement.is_empty():
 			var pending: String = world.food.TITLES.get(selected.replacement.action,TITLES[ACTIONS.find(selected.replacement.action)])
+			if selected.replacement.action=="meet":
+				pending = "Подойти за предметом"
 			hint_text = "После доставки    ·    "+pending+"       Пробел   ·   Ждать       H   ·   Срочно домой"
 		if targeting:
 			hint_text = "ЛКМ   ·   Цель      ПКМ   ·   Отмена      "+preview_text
