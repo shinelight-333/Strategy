@@ -2,7 +2,7 @@ extends RefCounted
 
 const Resident = preload("res://game/resident.gd")
 const WORK := ["gather","carry","chop","root","logs"]
-const TITLES := {"gather":"Сбор ягод","carry":"Перенос ягод","chop":"Заготовка древесины","root":"Корчевание","logs":"Перенос брёвен"}
+const TITLES := {"mine":"Камень и руда","gather":"Сбор ягод","carry":"Перенос ягод","chop":"Заготовка древесины","root":"Корчевание","logs":"Перенос брёвен"}
 var wood := preload("res://game/timber.gd").new()
 var ripe := {}
 var growth := {}
@@ -144,6 +144,8 @@ func approach(w, p: Resident, cell: Vector2i, home: bool, area := {}) -> Diction
 	return {}
 
 func sources(action: String, zone: Dictionary, w) -> Array:
+	if action=="mine":
+		return w.estate.s.deposits.keys().filter(func(c): return inside(w,zone,c))
 	var logs := action in wood.JOBS
 	var sources_map: Dictionary = (wood.ground if logs else ground).duplicate()
 	if action=="gather":
@@ -192,6 +194,8 @@ func candidates(w, p: Resident) -> Array:
 func path_for(w, p: Resident) -> Dictionary:
 	if p.delivering and full(p.logs) and p.order!="home" and w.logistics.has_room(w):
 		return w.logistics.yard_route(w,p)
+	if p.delivering and p.order!="home" and w.estate.count("store")>0:
+		return w.Duties.storage(w,p)
 	if p.delivering or p.fetching:
 		return approach(w,p,w.placed.house,true)
 	for cell in candidates(w,p):
@@ -227,7 +231,7 @@ func unload(w, p: Resident, destination: Vector2i):
 	p.cargo -= amount
 	if amount>0:
 		w.logistics.record(p.zone,"deliver",amount)
-		log_event(w,"%s  ·  %s  ·  %s +%d" % [p.first_name,"площадка" if yard else "дом","брёвна" if p.logs else "ягоды",amount],"Доставка")
+		log_event(w,"%s  ·  %s  ·  %s +%d" % [p.first_name,"площадка" if yard else "дом" if destination==w.placed.house else "склад","брёвна" if p.logs else "ягоды",amount],"Доставка")
 	if p.cargo>0:
 		if p.order!="home" and w.logistics.has_room(w):
 			log_event(w,p.first_name+"  ·  остаток на площадку","Доставка")
@@ -267,6 +271,8 @@ func gather(w, actor, cell: Vector2i) -> bool:
 		return false
 	var amount := mini(ripe[cell],rules.berry_batch)
 	if actor.kind!="lord":
+		actor.practice()
+		amount = mini(ripe[cell],maxi(1,roundi(amount*actor.performance())))
 		if actor.zone.condition=="mine":
 			amount = mini(amount,actor.zone.limit-actor.zone.progress)
 		w.logistics.record(actor.zone,"mine",amount)

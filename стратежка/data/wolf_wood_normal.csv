@@ -1,5 +1,6 @@
 id,chance,maximum
 hide,100,1
 fang,65,2
-magic,80,3
+magic,90,16
 heart,10,1
+builder_book,8,1

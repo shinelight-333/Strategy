@@ -3,6 +3,7 @@ extends "res://game/supplies_ui.gd"
 const CATEGORIES := ["Поселение","Жители","Приказы","Добыча","Доставка","Проблемы","Потери","Инструменты","Инвентарь","Бой","Время","Потребности","Торговля"]
 const ROWS := 8
 var page := 0
+var crew_start := 0
 var original_name := ""
 var rename_buffer := ""
 var pending_remove := ""
@@ -173,7 +174,9 @@ func work_command(id: String) -> bool:
 		return false
 	timeout = 0
 	var n := id.get_slice("_",1).to_int()
-	if id.begins_with("role_"):
+	if id in ["crew_prev","crew_next"]:
+		crew_start += 10 if id=="crew_next" else -10
+	elif id.begins_with("role_"):
 		cycle_role(world.residents[n])
 	elif id.begins_with("color_"):
 		draft.color = n
@@ -239,7 +242,7 @@ func work_command(id: String) -> bool:
 				outlining = false
 				draft.bounds = Rect2i()
 			"action":
-				var jobs := world.food.WORK
+				var jobs := world.food.WORK+["mine"]
 				work_mode = jobs[(jobs.find(work_mode)+1)%jobs.size()]
 				draft.action = work_mode
 				draft.porters = []
@@ -281,7 +284,9 @@ func zone_panel():
 		draw_rect(rect.grow(-5),world.logistics.COLORS[i])
 	button("visible",Rect2(1214,179,184,28),"На карте   ✓" if draft.visible else "Скрыта",draft.visible)
 	button("action",Rect2(989,222,409,43),"",false)
-	if work_mode in world.wood.JOBS:
+	if work_mode=="mine":
+		item_icon("stone",Vector2(1014,243),1.0)
+	elif work_mode in world.wood.JOBS:
 		axe_icon(Vector2(1014,243),1.2)
 	else:
 		supply_icon(0,Vector2(1014,260),34)
@@ -297,8 +302,8 @@ func zone_panel():
 	var amount := 0
 	var sources := world.food.sources(work_mode,draft,world)
 	for cell in sources:
-		amount += world.food.available(work_mode,cell)
-	label(Vector2(992,431),"Целей   %d     ·     %s %d" % [sources.size(),"Древесина от" if work_mode in world.wood.JOBS else "Ягоды",amount],16,ICE)
+		amount += world.estate.s.deposits[cell].stone if work_mode=="mine" else world.food.available(work_mode,cell)
+	label(Vector2(992,431),"Целей   %d     ·     %s %d" % [sources.size(),"Древесина от" if work_mode in world.wood.JOBS else "Камень" if work_mode=="mine" else "Ягоды",amount],16,ICE)
 	label(Vector2(990,470),"Остановить приказ",19,GOLD)
 	var limited: bool = draft.condition!="none"
 	button("condition",Rect2(989,484,202 if limited else 409,42),world.logistics.CONDITIONS[draft.condition]+"    ›")
@@ -331,9 +336,17 @@ func crew_panel():
 	label(Vector2(38,620),"Работники   ·   %d" % crew.size(),21,GOLD)
 	label(Vector2(258,619),"Щелчок по портрету    ·    Работа  /  Перенос  /  Исключить",16,ICE)
 	var two := world.residents.size()>5
-	for i in world.residents.size():
+	var total := world.residents.size()
+	crew_start = clampi(crew_start,0,floori(maxi(0,total-1)/10.0)*10)
+	if total>10:
+		if crew_start>0:
+			button("crew_prev",Rect2(732,596,45,33),"‹")
+		label(Vector2(830,619),"%d–%d / %d" % [crew_start+1,mini(crew_start+10,total),total],15,ICE,true)
+		if crew_start+10<total:
+			button("crew_next",Rect2(886,596,45,33),"›")
+	for i in range(crew_start,mini(crew_start+10,total)):
 		var p = world.residents[i]
-		var y := 637+int(i/5.0)*75
+		var y := 637+int((i-crew_start)/5.0)*75
 		var x := 36+(i%5)*181
 		var joined: bool = p in crew
 		var carrier: bool = p.uid in draft.porters or work_mode in ["logs","carry"]

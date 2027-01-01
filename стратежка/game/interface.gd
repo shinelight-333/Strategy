@@ -199,11 +199,12 @@ func _draw():
 	if not resource and not worker and arrival<0 and not results and not details and desk=="":
 		hint()
 	if dev and not details and not results and arrival < 0:
-		panel(Rect2(10,60,355,112))
+		panel(Rect2(10,60,355,136))
 		label(Vector2(24,87),"Разработка   ·   %d FPS" % Engine.get_frames_per_second(),17,GOLD)
 		label(Vector2(24,111),"F2   Талант       F3   +1 час",16)
 		label(Vector2(24,134),"T  Телепорт    F4  Призыв    F6  Ягоды",15)
 		label(Vector2(24,157),"F7   Древесина и топор",15)
+		label(Vector2(24,180),"F8   Завершить строительство",15)
 
 func worker_panel():
 	pass
@@ -263,7 +264,7 @@ func header():
 		if ui.title:
 			label(Vector2(x+16,21),"Владение" if settled else "Лесная поляна",15,GOLD)
 		if ui.rank:
-			label(Vector2(x+16,39),world.ranks.wood.title+" ранг",13,MUTED)
+			label(Vector2(x+16,39),world.ranks[world.estate.s.rank].title+" ранг",13,MUTED)
 		x += 148
 	if ui.people or ui.idle:
 		if ui.people:
@@ -286,7 +287,7 @@ func header():
 			else:
 				supply_icon(2,Vector2(x+14,y+3),22)
 			var empty: bool = ui.warning and stock==0
-			label(Vector2(x+33,y),("! " if empty else "")+"Дом  %d / %d" % [stock,cap],14,RED if empty or stock>=cap else GOLD)
+			label(Vector2(x+33,y),("! " if empty else "")+("Склад %d / %d" if world.estate.count("store") else "Дом  %d / %d") % [stock,cap],14,RED if empty or stock>=cap else GOLD)
 			label(Vector2(x+155,y),"У жителей  %d" % world.carried(logs),14)
 			label(Vector2(x+274,y),"На земле  %d" % world.food.on_ground(logs),14,MUTED)
 			label(Vector2(x+379,y),"Площадки  %d" % world.logistics.stored(logs),14,ICE)

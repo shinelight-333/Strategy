@@ -23,7 +23,7 @@ func attach(owner_game, compact: bool):
 
 func layout():
 	if small:
-		area.visible = not (game.modal or game.bag_open or game.zone_open or game.shop_open or game.overlay!="" or w.lord.hp<=0)
+		area.visible = not (game.modal or game.bag_open or game.zone_open or game.shop_open or game.overlay!="" or game.estate_page!="" or game.plan_id!="" or w.lord.hp<=0)
 		var s: float = game.ui_scale("mini")
 		area.position = Vector2(7*s,810-143*s)
 		area.size = Vector2(262,136)
@@ -95,10 +95,11 @@ func _draw():
 				draw_area(zone)
 	if ui.border:
 		var border := TILE*float(w.plot.size.x)*factor
-		diamond(mid,border,Color.TRANSPARENT,ICE,1 if small else 2.5)
+		var origin := mid+iso(w.plot_center())*factor
+		diamond(origin,border,Color.TRANSPARENT,ICE,1 if small else 2.5)
 		if not small:
 			for dir in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
-				diamond(mid+border*dir,Vector2(5,5),INK,ICE,2)
+				diamond(origin+border*dir,Vector2(5,5),INK,ICE,2)
 	if ui.routes:
 		for p in game.map_paths:
 			var last := point(p.cell)
@@ -112,6 +113,9 @@ func _draw():
 				last = next
 			diamond(last,Vector2(2,2) if small else Vector2(6,5),INK,color)
 	if ui.buildings:
+		for cell in w.estate.s.sites:
+			var site: Dictionary = w.estate.s.sites[cell]
+			diamond(point(cell),TILE*factor*w.estate.area(site.id,cell).size.x,GOLD if site.done else MUTED)
 		for id in w.placed:
 			if id=="dome" and w.dome_end<=0:
 				continue

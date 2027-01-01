@@ -1,4 +1,4 @@
-extends "res://game/day_ui.gd"
+extends "res://game/estate_ui.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
@@ -61,7 +61,7 @@ func _process(delta: float):
 	field.hero_pos = field.hero_pos.lerp(iso(world.lord.cell),speed)
 	if arrival >= 0:
 		arrival += delta
-		if arrival_progress(world.residents.size()-1) == 1:
+		if arrival_progress(world.newcomers.size()-1) == 1:
 			arrival = -1
 			results = true
 	if selected and (not lock_camera or details):
@@ -101,7 +101,7 @@ func frame_group(with_portal: bool):
 	var bounds := Rect2(iso(world.lord.cell)-Vector2(0,146),Vector2(0,155))
 	if with_portal:
 		bounds = bounds.merge(Rect2(iso(world.placed.portal)-Vector2(0,147),Vector2(0,170)))
-	for person in world.residents:
+	for person in world.newcomers:
 		bounds = bounds.merge(Rect2(iso(person.cell)-Vector2(0,86),Vector2(0,100)))
 	focus = bounds.get_center()
 	var height := 510.0 if with_portal else 215.0
@@ -115,14 +115,14 @@ func walk(to: Vector2i):
 	cooldown = 0.095 if running else 0.16
 
 func inspecting() -> bool:
-	return arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!="" or shop_open
+	return estate_page!="" or plan_id!="" or arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!="" or shop_open
 
 func _input(event):
 	if world.lord.hp<=0:
 		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ENTER) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and buttons.get("restart",Rect2()).has_point(event.position)):
 			get_tree().reload_current_scene()
 		return
-	if day_input(event):
+	if estate_input(event) or day_input(event):
 		return
 	if rolling:
 		if event is InputEventMouseButton and event.pressed:
@@ -332,6 +332,7 @@ func first_summon(skip_animation := false):
 		say(error)
 		return
 	return_to_lord()
+	result_start = 0
 	if skip_animation:
 		results = true
 	else:
@@ -342,7 +343,7 @@ func population_command(id: String):
 		use_group(id.get_slice("_",1).to_int(),false)
 		return
 	if id.begins_with("mark_"):
-		var p := world.residents[id.get_slice("_",1).to_int()]
+		var p = world.newcomers[id.get_slice("_",1).to_int()]
 		if p in arrivals:
 			arrivals.erase(p)
 		else:
@@ -353,7 +354,7 @@ func population_command(id: String):
 		if not id.begins_with("pick_"):
 			results = true
 			details = true
-			selected = world.residents[index]
+			selected = world.newcomers[index]
 			buttons.clear()
 		else:
 			for person in world.residents:
@@ -380,10 +381,10 @@ func population_command(id: String):
 		"zone_apply": confirm_zone()
 		"zone_cancel": clear_orders_ui()
 		"all":
-			if arrivals.size()==world.residents.size():
+			if arrivals.size()==world.newcomers.size():
 				arrivals.clear()
 			else:
-				arrivals.assign(world.residents)
+				arrivals.assign(world.newcomers)
 		"dispatch","send_one":
 			choose(arrivals if id=="dispatch" else [selected])
 			issue_order("move")
@@ -451,6 +452,9 @@ func cancel():
 	timeout = 0
 
 func command(id: String):
+	if id=="estate":
+		open_estate()
+		return
 	if day_command(id):
 		return
 	if id in ["attack","strong","block","aim","extract"]:
@@ -534,6 +538,15 @@ func select_cell(cell: Vector2i):
 	world.end_work()
 	auto_goal = ""
 	timeout = 0
+	if build=="" and world.summoned:
+		for anchor in estate.s.sites:
+			if estate.area(estate.s.sites[anchor].id,anchor).has_point(cell):
+				open_estate("army" if estate.s.sites[anchor].id=="barracks" else "works")
+				return
+		if estate.s.deposits.has(cell):
+			open_estate("mine")
+			mine_cell = cell
+			return
 	if build != "":
 		var error := world.place(build,cell)
 		if error != "":
@@ -578,6 +591,13 @@ func developer_action(code: int):
 				world.finish_turn()
 		KEY_F4:
 			first_summon(true)
+		KEY_F8:
+			var built := 0
+			for cell in world.estate.s.sites:
+				if not world.estate.s.sites[cell].done:
+					world.estate.finish(world,cell)
+					built += 1
+			say("Завершено построек   ·   %d" % built)
 		KEY_F7:
 			if world.placed.has("house"):
 				world.wood.stock = mini(world.rules.wood_capacity,world.wood.stock+world.rules.debug_wood)

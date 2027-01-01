@@ -17,7 +17,7 @@ func _ready():
 	update_light()
 
 func update_light():
-	var stamp := [world.cycle.minutes,world.placed.size(),world.dome_end>0]
+	var stamp := [world.cycle.minutes,world.placed.size(),world.dome_end>0,world.plot.size.x]
 	if light_stamp==stamp:
 		return
 	light_stamp = stamp
@@ -25,6 +25,7 @@ func update_light():
 	lighting.set_shader_parameter("crimson",world.cycle.night)
 	lighting.set_shader_parameter("dome",world.dome_end>0)
 	lighting.set_shader_parameter("boundary",TILE*world.plot.size.x)
+	lighting.set_shader_parameter("plot_center",iso(world.plot_center()))
 	for id in ["house","portal"]:
 		lighting.set_shader_parameter(id,iso(world.placed[id]) if world.placed.has(id) else Vector2(5000,5000))
 

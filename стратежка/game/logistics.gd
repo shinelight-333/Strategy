@@ -8,7 +8,7 @@ var serial := 0
 var ages := {}
 
 func draft(w, action: String, center: Vector2i) -> Dictionary:
-	var title := "Роща" if action in w.wood.JOBS else "Ягодник"
+	var title := "Залежи" if action=="mine" else "Роща" if action in w.wood.JOBS else "Ягодник"
 	return {"id":0,"name":title+" "+str(serial+1),"action":action,"center":center,"radius":w.rules.work_radius,
 		"bounds":Rect2i(),"outside":false,"permanent":false,"visible":true,"color":serial%COLORS.size(),
 		"overload":false,"porters":[],"condition":"none","limit":10,"progress":0,"deadline":-1,"closed":false}

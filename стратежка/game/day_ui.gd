@@ -190,8 +190,10 @@ func _draw():
 	button("market",Rect2(22,y+93,124,32),"Магазин B")
 	button("dawn",Rect2(153,y+93,141,32),"До утра   Y",until_dawn>0)
 	var menu_y := y+141+(47 if world.lord.fogged and not compact_hud() else 0)
-	button("pause",Rect2(21,menu_y,136,33),"Меню   F10")
-	if compact_hud():
+	button("pause",Rect2(22,menu_y,124,30),"Меню   F10")
+	if world.summoned:
+		button("estate",Rect2(153,menu_y,141,30),"Владение Home")
+	if compact_hud() and not world.summoned:
 		button("history",Rect2(166,menu_y,129,33),"Журнал   K")
 	if world.lord.fogged:
 		if compact_hud():

@@ -166,7 +166,7 @@ func inspect_zone(cell: Vector2i):
 	if work_mode=="gather" and not world.food.ripe.has(cell):
 		say("Укажите ягодный куст")
 		return
-	if world.food.available(work_mode,cell)==0:
+	if work_mode!="mine" and world.food.available(work_mode,cell)==0:
 		say("Выберите ягоды или брёвна на земле" if work_mode=="carry" else "На кусте нет спелых ягод")
 		return
 	zone_center = cell
@@ -286,6 +286,8 @@ func _draw():
 		draw_rect(rect,Color(ICE,0.12))
 		draw_rect(rect,ICE,false,1.5)
 	if selected and not zone_open:
+		if not targeting and not dev:
+			button("estate",Rect2(18,top_edge()+10,144,34),"Владение Home")
 		var hint_text := "Ctrl + цифра   ·   Записать группу       Пробел   ·   Ждать       Tab   ·   К лорду"
 		if preview_text!="":
 			hint_text = preview_text+"       Пробел   ·   Ждать"

@@ -52,7 +52,7 @@ func nightfall(w):
 	siege = false
 	if wolf.hp>0:
 		return
-	var edge: Rect2i = w.plot.grow(w.rules.night_spawn_range)
+	var edge: Rect2i = w.plot.grow(w.rules.night_spawn_range).intersection(w.MAP.grow(-1))
 	for i in edge.size.y:
 		var y := 1+ceili(i*0.5)*(-1 if i%2 else 1)
 		var cell := Vector2i(edge.position.x,y)
@@ -79,7 +79,29 @@ func protected_by_dome(w, cell: Vector2i) -> bool:
 func near(w, actor) -> bool:
 	return wolf.hp>0 and actor.hp>0 and not protected_by_dome(w,actor.cell) and wolf.cell.distance_squared_to(actor.cell)<=w.rules.wolf_scent**2
 
+func warn_worker(w, p):
+	if not seen or p.military() or p.order=="home" or w.plot.has_point(p.cell) or not near(w,p):
+		return
+	var slot: Dictionary = w.March.find_slot(w,p,"home",w.placed.house,{})
+	if slot.is_empty():
+		return
+	drop_cargo(w,p)
+	p.mimic = false
+	p.life.meal = false
+	p.life.sleeping = false
+	p.set_order("home",w.placed.house,slot.goal,true)
+	w.food.log_event(w,p.first_name+" зовёт на помощь и бежит домой","Бой")
+
 func drop_cargo(w, p):
+	if p.life.load>0:
+		if not w.inventory.ground.has(p.cell):
+			w.inventory.ground[p.cell] = []
+		for i in p.life.load-p.life.ore:
+			w.inventory.ground[p.cell].append(w.inventory.create("stone"))
+		for i in p.life.ore:
+			w.inventory.ground[p.cell].append(w.inventory.create("ore"))
+		p.life.load = 0
+		p.life.ore = 0
 	if p.cargo<=0:
 		return
 	var piles: Dictionary = w.wood.ground if p.logs else w.food.ground
@@ -194,6 +216,8 @@ func strike(w, attacker: Actor, target: Actor, power: float, bonus: int):
 		w.food.log_event(w,last_hit,"Бой")
 		return
 	var armour: int = r.wolf_armour if target==wolf else r.clothes_armour
+	if target!=wolf and target!=w.lord and target.military():
+		armour = r.guard_armour+(r.leather_armour if target.life.armour else 0)
 	if target==w.lord:
 		var chest: Dictionary = w.inventory.equipped("chest")
 		if chest.is_empty():
@@ -295,9 +319,10 @@ func perform(w, action: String, cell: Vector2i) -> String:
 	return ""
 
 func drops(w, nocturnal: bool) -> Dictionary:
-	if not nocturnal:
-		return loot
 	var enhanced := loot.duplicate(true)
+	enhanced.builder_book.chance = w.estate.book_chance(w)
+	if not nocturnal:
+		return enhanced
 	for row in enhanced.values():
 		row.chance = mini(100,roundi(row.chance*(100+w.rules.night_loot_percent)/100.0))
 	return enhanced

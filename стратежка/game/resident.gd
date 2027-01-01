@@ -30,8 +30,17 @@ var delivering := false
 var harvesting := false
 var finish_source := false
 var replacement := {}
+var life := {"xp":0,"hired":false,"armour":{},"load":0,"ore":0,"meal":false,"hunger":0,"thirst":0,"sleeping":false,"safe":true,"housed":false,"revolt":false}
 var task: String:
 	get:
+		if life.revolt:
+			return "Бунтует"
+		if life.sleeping:
+			return "Спит дома" if life.housed else "Спит на улице"
+		if life.meal:
+			return "За едой"
+		if life.load>0:
+			return "Несёт камень"
 		if recovering or order == "rest":
 			return "Отдыхает"
 		if blocked:
@@ -45,6 +54,11 @@ var task: String:
 		if cutting!="":
 			return cutting
 		match order:
+			"mine": return "Добыча камня"
+			"construct": return "Строит"
+			"guard": return "В карауле"
+			"escort": return "Охрана лорда"
+			"assault": return "Атакует волка"
 			"chop": return "К дереву"
 			"root": return "К пню"
 			"logs": return "За брёвнами"
@@ -55,6 +69,28 @@ var task: String:
 			"home": return "Возвращается"
 			"meet": return "К лорду"
 		return "Ждёт приказа"
+
+func military() -> bool:
+	return profession.get("id")=="sword"
+
+func performance() -> float:
+	var rate: float = 1.0 if mastery=="wood" else 1.0+rules.mastery_bonus/100.0
+	if not life.housed and cycle and cycle.number()>1:
+		rate *= rules.homeless_factor
+	if loyalty<rules.low_loyalty:
+		rate *= rules.loyalty_factor
+	return rate*(rules.hunger_factor if maxi(life.hunger,life.thirst)>=2 else 1.0)
+
+func practice():
+	life.xp += 1
+	if life.xp>=rules.practice_limit:
+		mastery = "iron"
+
+func strength() -> float:
+	return super()*(rules.hunger_strength if maxi(life.hunger,life.thirst)>=2 else 1.0)
+
+func recovery_amount(load_level: int) -> int:
+	return maxi(1,roundi(super(load_level)*(rules.hunger_recovery if maxi(life.hunger,life.thirst)>=2 else 1.0)))
 
 func capacity() -> float:
 	return profession.carry_base+strength()*rules.carry_strength
@@ -73,7 +109,7 @@ func load_limit() -> int:
 	return floori(capacity()*(100+extra)/(100*unit_weight()))
 
 func load_ratio() -> float:
-	return cargo*unit_weight()/capacity() if cargo else 0.0
+	return (cargo*unit_weight()+life.load*rules.mineral_weight)/capacity()
 
 func assign(action: String, anchor: Vector2i, goal: Vector2i, running: bool, area := {}):
 	# У обычной смены задания только одна замена. Отзыв и остановка срочные.

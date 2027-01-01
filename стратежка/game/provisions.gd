@@ -59,14 +59,16 @@ func consume(w, id: String, uid := 0) -> String:
 			if candidate.id==id:
 				item = candidate
 				break
-	if item.get("id")!=id:
+	var well: bool = id=="water" and uid==0 and pack.linked(w) and w.estate.count("well")>0
+	if not well and item.get("id")!=id:
 		return "Нет воды  ·  B  Магазин" if id=="water" else "Нет ягод  ·  B  Магазин"
 	if not w.open_action(rules.consume_ap):
 		return w.interruption()
 	var gain: int = rules.flask_minutes if id=="water" else rules.berry_minutes
 	remaining[id] = mini(limit(id),maxi(0,remaining[id])+gain)
-	pack.take(item,1)
-	var note := ("Выпита вода" if id=="water" else "Съедены ягоды")+"  ·  %d%%" % percent(id)
+	if not well:
+		pack.take(item,1)
+	var note := ("Вода из колодца" if well else "Выпита вода" if id=="water" else "Съедены ягоды")+"  ·  %d%%" % percent(id)
 	w.lord.exert(rules.consume_ap,0)
 	w.food.log_event(w,note,"Потребности")
 	w.close_action()

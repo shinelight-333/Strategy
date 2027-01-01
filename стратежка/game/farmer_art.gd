@@ -38,6 +38,30 @@ func face_layers(canvas: CanvasItem, look: Dictionary, center: Vector2, k: float
 
 func figure(canvas: CanvasItem, look: Dictionary, feet: Vector2, height: float):
 	var k := height/460.0
-	layer(canvas,outfits[look.outfit],feet-Vector2(0,320*k),k)
-	layer(canvas,tools[look.tool],feet+Vector2(112,-256)*k,k)
+	var job: String = look.get("role","farmer")
+	var color: Color = {"sword":Color("87b4ec"),"miner":Color("91a1b7"),"logger":Color("73b785"),"builder":Color("efc36a")}.get(job,Color.WHITE)
+	layer(canvas,outfits[look.outfit],feet-Vector2(0,320*k),k,color)
+	if job=="farmer":
+		layer(canvas,tools[look.tool],feet+Vector2(112,-256)*k,k)
+	else:
+		var hand := feet+Vector2(95,-141)*k
+		var head := hand+Vector2(44,-143)*k
+		var ink := Color("251d32")
+		canvas.draw_line(hand-Vector2(11,-32)*k,head,ink,27*k,true)
+		canvas.draw_line(hand-Vector2(11,-32)*k,head,Color("d99a52"),14*k,true)
+		if job=="sword":
+			canvas.draw_line(hand,head,Color("ecfbff"),18*k,true)
+			canvas.draw_line(hand+Vector2(-45,-20)*k,hand+Vector2(47,5)*k,Color("ffc34f"),19*k,true)
+			var shield := feet+Vector2(-88,-146)*k
+			canvas.draw_circle(shield,79*k,ink)
+			canvas.draw_circle(shield,69*k,Color("eab665"))
+			canvas.draw_circle(shield,55*k,Color("31537e"))
+			canvas.draw_circle(shield,21*k,Color("ffe189"))
+		elif job=="logger":
+			canvas.axe_icon(hand+Vector2(24,-74)*k,8*k)
+		else:
+			var size := 77 if job=="miner" else 48
+			var width := 28 if job=="miner" else 57
+			canvas.draw_line(head-Vector2(size,18)*k,head+Vector2(size,18)*k,ink,(width+12)*k,true)
+			canvas.draw_line(head-Vector2(size,18)*k,head+Vector2(size,18)*k,Color("bdcfe1"),width*k,true)
 	face_layers(canvas,look,feet-Vector2(0,361*k),0.65*k)

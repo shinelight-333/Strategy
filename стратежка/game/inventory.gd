@@ -241,6 +241,9 @@ func collect(w, choice := {}, amount := 1) -> String:
 			add(create(entry.id,n))
 		elif entry.id in ["rock","trunk"]:
 			var item := create(entry.id)
+			if entry.id=="rock" and w.estate.s.deposits.has(cell):
+				item.deposit = w.estate.s.deposits[cell]
+				w.estate.s.deposits.erase(cell)
 			if entry.id=="trunk":
 				var tree: Dictionary = w.wood.trees[cell]
 				item.merge({"size":entry.size,"species":entry.species,"progress":entry.progress})
@@ -307,6 +310,8 @@ func drop(w, cell: Vector2i, basket: Dictionary) -> String:
 			resource.ground[cell] = resource.ground.get(cell,0)+n
 		elif item.id=="rock":
 			w.objects[cell] = "R"
+			if item.has("deposit"):
+				w.estate.s.deposits[cell] = item.deposit
 			w.paths.set_point_solid(cell)
 			w.wood.revision += 1
 		elif item.id=="trunk":
@@ -332,6 +337,9 @@ func at_home(w) -> Array:
 		var resource = w.food if id=="berries" else w.wood
 		if resource.stock>0:
 			result.append(row(id,resource.stock))
+	for id in w.estate.s.stock:
+		if w.estate.s.stock[id]>0:
+			result.append(row(id,w.estate.s.stock[id]))
 	result.append_array(w.wood.rack)
 	result.append_array(house)
 	return result
@@ -366,12 +374,19 @@ func exchange(w, item: Dictionary, amount: int, withdraw: bool) -> String:
 	# Данные интерфейса могут быть копией. Перемещаем сам экземпляр.
 	if not withdraw:
 		item = find(item.uid)
-	elif id not in GOODS:
+	elif id not in GOODS and item.uid!=0:
 		for stored in at_home(w):
 			if stored.uid==item.uid:
 				item = stored
 				break
-	if id in GOODS:
+	if w.estate.s.stock.has(id) and (not withdraw or item.uid==0):
+		w.estate.s.stock[id] += -n if withdraw else n
+		if withdraw:
+			for i in n:
+				add(create(id))
+		else:
+			take(item,n)
+	elif id in GOODS:
 		var resource = w.food if id=="berries" else w.wood
 		resource.stock += -n if withdraw else n
 		if resource.stock==0:

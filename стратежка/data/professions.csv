@@ -1,2 +1,6 @@
 id,title,strength,agility,body,endurance,perception,charisma,leadership,luck,clothes,tool,bag,carry_base,wood_percent
 farmer,Фермер,9,8,9,9,8,7,6,8,Рабочая одежда,hoe,Поясная сумка,2,75
+builder,Строитель,10,8,9,10,7,7,7,7,Кожаный фартук,hammer,Сумка мастера,3,65
+miner,Шахтёр,11,7,10,10,8,6,6,7,Куртка шахтёра,pick,Ранец,5,75
+logger,Лесоруб,11,8,10,10,8,7,6,7,Лесная куртка,axe,Заплечный мешок,4,150
+sword,Мечник,11,10,11,10,9,7,7,7,Кольчуга,sword,Походная сумка,3,0

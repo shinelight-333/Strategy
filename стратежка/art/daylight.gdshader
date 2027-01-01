@@ -6,6 +6,7 @@ uniform vec4 sky;
 uniform vec2 house;
 uniform vec2 portal;
 uniform vec2 boundary;
+uniform vec2 plot_center;
 uniform bool crimson;
 uniform bool dome;
 varying vec2 world_pos;
@@ -30,7 +31,7 @@ float pool(vec2 source, vec2 radius) {
 void fragment() {
 	vec3 base = texture(scene, SCREEN_UV).rgb;
 	vec2 p = world_pos;
-	float border = dot(abs(p)/boundary,vec2(1.));
+	float border = dot(abs(p-plot_center)/boundary,vec2(1.));
 	float edge = smoothstep(.60,1.35,border);
 	vec3 dawn = base*vec3(.86,.99,1.06)+vec3(.03,.055,.10);
 	vec3 evening = base*vec3(1.12,.72,.56)+vec3(.12,.015,.066);
@@ -48,7 +49,7 @@ void fragment() {
 	color += glow*pool(house+vec2(0.,17.),vec2(194.,98.))*vec3(.71,.34,.058);
 	color += glow*pool(portal,vec2(172.,86.))*vec3(.012,.43,.48);
 	// Экранная кромка купола охватывает все клетки участка.
-	float rim = dome ? length(p/boundary) : border;
+	float rim = dome ? length((p-plot_center)/boundary) : border;
 	if (crimson && rim>1.) {
 		float low = noise_at(vec2(p.x/124.-TIME*.03,p.y/31.+haze*1.35));
 		float curl = noise_at(vec2(p.x/64.+TIME*.046,p.y/13.+low*1.6));

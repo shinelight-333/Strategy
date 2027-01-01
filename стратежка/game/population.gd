@@ -19,7 +19,7 @@ func filtered() -> Array:
 
 func scroll_people(direction: int):
 	if results:
-		result_start = clampi(result_start+direction,0,maxi(0,world.residents.size()-PAGE))
+		result_start = clampi(result_start+direction,0,maxi(0,world.newcomers.size()-PAGE))
 	else:
 		roster_start = clampi(roster_start+direction,0,maxi(0,filtered().size()-PAGE))
 
@@ -33,7 +33,7 @@ func _draw():
 			buttons["lord"] = lord_rect
 	if arrival >= 0:
 		panel(Rect2(473,596,494,51))
-		label(Vector2(720,629),"Первый призыв    ·    Из портала выходят жители",18,GOLD,true)
+		label(Vector2(720,629),"Призыв    ·    Из портала выходят жители",18,GOLD,true)
 	elif details:
 		dossier()
 	elif results:
@@ -53,15 +53,15 @@ func summary():
 	for side in [-1,1]:
 		diamond(Vector2(720+side*213,309),Vector2(7,9),GOLD)
 		draw_line(Vector2(720+side*225,309),Vector2(720+side*352,309),GOLD,1)
-	var count := world.residents.size()
-	var subtitle := "Прибыло %d фермеров" % count
+	var count := world.newcomers.size()
+	var subtitle := "Прибыло людей   ·   %d" % count
 	if world.lord.talent.id == "call":
 		subtitle += "     /     Двойной призыв"
 	label(Vector2(720,351),subtitle,19,PALE,true)
 	pager(372,184,result_start,count,178)
 	for slot in mini(count,PAGE):
 		var i := result_start+slot
-		var person := world.residents[i]
+		var person = world.newcomers[i]
 		var x := 324+slot*198
 		var r := Rect2(x-93,365,186,202)
 		button("inspect_"+str(i),r,"",person in arrivals)
@@ -74,7 +74,7 @@ func summary():
 		buttons["glass_"+str(i)] = Rect2(x-48,365,141,40)
 		person.profession.art.portrait(self,person.look,Vector2(x,435),94)
 		label(Vector2(x,525),person.full_name,18,GOLD,true)
-		label(Vector2(x,549),person.age_text(),16,PALE,true)
+		label(Vector2(x,549),person.profession.title+" · "+person.age_text(),14,PALE,true)
 		draw_circle(Vector2(x+70,383),6,ICE,false,2,true)
 		draw_line(Vector2(x+74,388),Vector2(x+81,395),ICE,2,true)
 	button("all",Rect2(209,582,176,45),"Снять отметки" if arrivals.size()==count else "Выбрать всех")
@@ -86,6 +86,7 @@ func summary():
 
 func roster():
 	var people := filtered()
+	roster_start = clampi(roster_start,0,maxi(0,people.size()-PAGE))
 	var top := 619 if folded else 522
 	panel(Rect2(0,top,1440,660-top))
 	var y := top+8
@@ -102,7 +103,7 @@ func roster():
 		var assigned := world.groups.has(n)
 		var same: bool = assigned and members.size()==world.groups[n].size() and members.all(func(p): return p.uid in world.groups[n])
 		button("group_"+str(n),Rect2(826+slot*38,y,33,26),str(n),same,assigned)
-	label(Vector2(1330,y+20),"%d – %d  /  %d" % [roster_start+1,mini(roster_start+PAGE,people.size()),people.size()],17,ICE,true)
+	label(Vector2(1330,y+20),"%d – %d  /  %d" % [mini(roster_start+1,people.size()),mini(roster_start+PAGE,people.size()),people.size()],17,ICE,true)
 	pager(571,75,roster_start,people.size(),13)
 	for slot in mini(people.size(),PAGE):
 		var person: Resident = people[roster_start+slot]
@@ -142,11 +143,14 @@ func worker_panel():
 	meter(Vector2(596,725),122,13,p.energy,p.max_energy,ICE)
 	label(Vector2(732,738),"%d / %d" % [p.energy,p.max_energy],16)
 	label(Vector2(540,762),p.task,16,ICE)
-	if p.wood_load():
+	if p.order=="mine" or p.life.load>0:
+		label(Vector2(705,762),"Груз  %d" % p.life.load,16,GOLD)
+	elif p.wood_load():
 		wood_icon(Vector2(703,754),0.94)
 	else:
 		supply_icon(0,Vector2(703,771),27)
-	label(Vector2(722,762),"%d / %d" % [p.cargo,p.load_limit()],16,GOLD)
+	if p.order!="mine" and p.life.load==0:
+		label(Vector2(722,762),"%d / %d" % [p.cargo,p.load_limit()],16,GOLD)
 	label(Vector2(540,787),"ОД   %d    ·    Круг %d   ·   %d ОД" % [p.ap,p.round_number,p.round_ap],16)
 
 func dossier():
@@ -169,6 +173,7 @@ func dossier():
 		label(Vector2(819,y),p.STATS[i],18)
 		label(Vector2(1017,y),str(p.stats[i]),20,ICE,true)
 	label(Vector2(1076,191),"Состояние",22,GOLD)
+	label(Vector2(1220,191),"Лояльность  %d" % p.loyalty,15,ICE)
 	label(Vector2(1076,221),"Здоровье",17)
 	label(Vector2(1270,221),"%d / %d" % [p.hp,p.max_hp],17)
 	meter(Vector2(1076,231),292,11,p.hp,p.max_hp,Color("93de63"))
@@ -178,7 +183,7 @@ func dossier():
 	label(Vector2(1076,313),p.task,16,ICE)
 	label(Vector2(1230,313),"ОД  %d  /  %d" % [p.round_ap,p.ap],16,GOLD)
 	label(Vector2(1076,335),"%s   %d     ·     %.1f / %.1f кг" % ["Брёвна" if p.wood_load() else "Ягоды",p.cargo,p.cargo*p.unit_weight(),p.capacity()],16,GOLD)
-	label(Vector2(1076,356),"Мотыга  %d/%d    ·    Топор  %s" % [p.equipment.durability,p.profession.durability,("%d/%d" % [p.axe,world.wood.tools.axe.durability]) if p.axe else "сломан" if p.broken_axes else "—"],15)
+	label(Vector2(1076,356),"%s  %d    ·    Топор  %s" % [p.equipment.tool,p.equipment.durability,("%d/%d" % [p.axe,world.wood.tools.axe.durability]) if p.axe else "сломан" if p.broken_axes else "—"],15)
 	discoveries(391,"Особенности",p.features)
 	discoveries(482,"Характер",p.traits)
 	button("find",Rect2(588,579,139,46),"На карте")

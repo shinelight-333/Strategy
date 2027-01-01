@@ -50,7 +50,7 @@ static func index_zone(pool: Array, zone: Dictionary) -> int:
 
 static func capture(g) -> Dictionary:
 	var w = g.world
-	var data := {"zones":[],"saved":{},"people":[],"random":w.battle.rolls.state}
+	var data := {"estate":w.estate.s,"zones":[],"saved":{},"people":[],"random":w.battle.rolls.state}
 	var objects := parts(g)
 	for key in FIELDS:
 		data[key] = collect(objects[key],FIELDS[key])
@@ -59,6 +59,7 @@ static func capture(g) -> Dictionary:
 	for p in w.residents:
 		var record := collect(p,PERSON)
 		record.job = p.profession.id
+		record.life = p.life
 		record.zone = index_zone(data.zones,p.zone)
 		record.replacement = p.replacement.duplicate()
 		if record.replacement.has("area"):
@@ -93,6 +94,8 @@ static func restore(g, data: Dictionary) -> bool:
 		var p = w.Resident.new(w.rules)
 		if not apply_fields(p,PERSON,record) or not actor_ok(w,p) or not w.professions.has(record.get("job")):
 			return false
+		if record.has("life"):
+			p.life.merge(record.life,true)
 		p.cycle = w.cycle
 		p.profession = w.professions[record.job]
 		if not valid_zone(data,record.get("zone")) or not record.get("replacement") is Dictionary:
@@ -120,6 +123,19 @@ static func restore(g, data: Dictionary) -> bool:
 	for p in [w.battle.wolf]+w.residents:
 		if p.hp>0:
 			w.paths.set_point_solid(p.cell)
+	if data.has("estate"):
+		if not data.estate is Dictionary or not data.estate.has_all(w.estate.s.keys()):
+			return false
+		w.estate.s = data.estate
+	else:
+		# В 0.1.6 время первого вызова не записывалось.
+		if w.summoned:
+			w.estate.s.next = w.elapsed()+w.DAY
+		for p in w.residents:
+			w.estate.s.serial = maxi(w.estate.s.serial,p.uid)
+		w.estate.s.deposits.clear()
+		w.estate.setup(w)
+	w.estate.refresh_paths(w)
 	g.modal = false
 	g.remaining = 0
 	return true

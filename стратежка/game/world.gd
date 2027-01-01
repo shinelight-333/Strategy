@@ -5,6 +5,9 @@ const Resident = preload("res://game/resident.gd")
 const March = preload("res://game/march.gd")
 const Harvest = preload("res://game/harvest.gd")
 var food := Harvest.new()
+var estate := preload("res://game/estate.gd").new()
+const Duties = preload("res://game/duties.gd")
+var newcomers := []
 var logistics := preload("res://game/logistics.gd").new()
 var wood := food.wood
 var work := {}
@@ -66,7 +69,7 @@ func _init():
 	for job in professions.values():
 		job.durability = wood.tools[job.tool].durability
 		job.tool = wood.tools[job.tool].title
-		job.art = load("res://art/%s.tres" % job.id)
+		job.art = load("res://art/farmer.tres")
 		if not job.art or not job.has_all(Resident.ATTRIBUTES):
 			push_error("Не хватает данных профессии " + job.id)
 	features = table("features")
@@ -120,6 +123,7 @@ func _init():
 	wood.populate(self)
 	scout.setup(self)
 	battle.setup(self)
+	estate.setup(self)
 	scout.reveal(self,lord)
 
 func bank(y: int) -> int:
@@ -188,8 +192,8 @@ func place(id: String, p: Vector2i) -> String:
 	return ""
 
 func summon_error() -> String:
-	if summoned:
-		return "Первый призыв уже состоялся"
+	if summoned and estate.s.charges==0:
+		return "До призыва  ·  %d мин" % maxi(0,estate.s.next-elapsed())
 	for id in ["house","portal","dome"]:
 		if not placed.has(id):
 			return "Сначала используйте свиток «%s»" % buildings[id].title
@@ -199,7 +203,7 @@ func summon_error() -> String:
 
 func summon_count() -> int:
 	var multiplier: int = lord.talent.bonus if lord.talent.id == "call" else 1
-	return rules.first_farmers * multiplier
+	return (rules.iron_call if estate.s.rank=="iron" else rules.first_farmers)*multiplier
 
 # Места в двух рядах. У границы и рядом с постройками сдвигаем места
 # к ближайшим свободным клеткам, сохраняя интервалы в проекции карты.
@@ -252,7 +256,17 @@ func summon() -> String:
 	var cells := gathering(count)
 	if cells.size() < count:
 		return "Недостаточно места для всех жителей"
-	var sexes := [true,false]
+	var jobs := []
+	if summoned:
+		jobs = estate.roll_group(self,count)
+		if jobs.is_empty():
+			return "Не хватает мест в поселении и армии"
+		estate.s.charges -= 1
+	else:
+		jobs.resize(count)
+		jobs.fill("farmer")
+		estate.s.next = elapsed()+DAY
+	var sexes := [] if summoned else [true,false]
 	while sexes.size() < count:
 		sexes.append(randf() < 0.5)
 	sexes.shuffle()
@@ -261,31 +275,51 @@ func summon() -> String:
 	var portraits := []
 	first.shuffle()
 	last.shuffle()
+	newcomers.clear()
 	for i in count:
-		var person := Resident.new(rules)
-		person.cycle = cycle
-		person.uid = i+1
-		person.cell = cells[i]
-		person.female = sexes[i]
-		var name_row: Dictionary = first[i%first.size()]
-		person.first_name = name_row.female if person.female else name_row.male
-		person.full_name = person.first_name+" "+last[i%last.size()].family
-		person.roll_profile(professions.farmer,features.values(),traits.values())
-		person.begin_round(lord.round_number)
-		# В ленте различаем лица даже при совпадающем костюме.
-		for attempt in 32:
-			person.look = person.profession.art.variant(person.female)
-			var face := [person.look.face,person.look.hair,person.look.tint,person.look.beard]
-			if not portraits.has(face):
-				portraits.append(face)
-				break
-		residents.append(person)
-		paths.set_point_solid(person.cell)
+		spawn_person(jobs[i],cells[i],sexes[i],first[i%first.size()],last[i%last.size()],portraits)
+		newcomers.append(residents.back())
 	summoned = true
-	for p in residents:
-		scout.reveal(self,p)
-	food.log_event(self,"Прибыло фермеров  ·  %d" % count,"Жители")
+	food.log_event(self,"Из портала прибыло  ·  %d" % count,"Жители")
 	return ""
+
+func spawn_person(job: String, cell: Vector2i, female: bool, name_row: Dictionary, surname: Dictionary, portraits: Array):
+	var person := Resident.new(rules)
+	person.cycle = cycle
+	estate.s.serial += 1
+	person.uid = estate.s.serial
+	person.cell = cell
+	person.female = female
+	person.first_name = name_row.female if person.female else name_row.male
+	person.full_name = person.first_name+" "+surname.family
+	person.roll_profile(professions[job],features.values(),traits.values())
+	if job=="logger":
+		person.axe = wood.tools.axe.durability
+	if job=="sword":
+		if lord.talent.id=="commander":
+			for i in person.stats.size():
+				person.stats[i] = roundi(person.stats[i]*(1+lord.talent.bonus/100.0))
+		if estate.s.rank=="iron" and person.potential>=0.5:
+			person.rank = "iron"
+		person.prepare()
+		person.order = "guard"
+		person.destination = person.cell
+	person.begin_round(lord.round_number)
+	# В ленте различаем лица даже при совпадающем костюме.
+	for attempt in 32:
+		person.look = person.profession.art.variant(person.female)
+		var face := [person.look.face,person.look.hair,person.look.tint,person.look.beard]
+		if not portraits.has(face):
+			portraits.append(face)
+			break
+	person.look.role = job
+	residents.append(person)
+	paths.set_point_solid(person.cell)
+	scout.reveal(self,person)
+
+# У чётного участка центр лежит на стыке четырёх клеток.
+func plot_center() -> Vector2:
+	return Vector2(plot.position)+Vector2(plot.size-Vector2i.ONE)*0.5
 
 func elapsed() -> int:
 	return turn * rules.minutes_per_turn
@@ -298,6 +332,8 @@ func recall_group(number: int) -> Array:
 	return residents.filter(func(p): return p.uid in ids and p.hp>0)
 
 func issue(members: Array, action: String, target := Vector2i.ZERO, running := false, outside := false, settings := {}) -> String:
+	if action=="mine":
+		return Duties.assign(self,members,action,target,outside,settings,running)
 	var error := March.issue(self,members,action,target,running,outside,settings)
 	if error=="" and action=="repeat" and not work.is_empty():
 		imitate(members)
@@ -344,6 +380,8 @@ func take_axe() -> String:
 	return ""
 
 func can_work(action: String, cell: Vector2i) -> bool:
+	if action=="mine":
+		return estate.s.deposits.has(cell)
 	if action=="gather":
 		return food.ripe.get(cell,0)>0
 	return wood.trees.has(cell) and (wood.trees[cell].stage=="root")==(action=="root")
@@ -398,6 +436,8 @@ func ready_to_act(p: Actor) -> bool:
 		return battle.can_act(self)
 	if p.hp<=0:
 		return false
+	if Duties.handles(p):
+		return Duties.ready(self,p)
 	return food.can_act(p) if food.working(p) else March.moving(p)
 
 func carried(logs := false) -> int:
@@ -423,9 +463,14 @@ func play_part(before_lord: bool) -> bool:
 	for person in ordered:
 		if lord.hp<=0:
 			break
+		if person!=battle.wolf and precedes(person,lord)==before_lord:
+			battle.warn_worker(self,person)
 		if precedes(person,lord)==before_lord and ready_to_act(person):
 			if person==battle.wolf:
 				moved = battle.act(self) or moved
+				continue
+			if Duties.handles(person):
+				moved = Duties.act(self,person) or moved
 				continue
 			if person.order=="home" and battle.near(self,person):
 				battle.drop_cargo(self,person)
@@ -482,6 +527,8 @@ func finish_turn(sleeping := false):
 	battle.end_turn(self)
 	supplies.tick(self)
 	logistics.tick(self)
+	estate.tick(self)
+	Duties.tick(self)
 	wood.begin_round()
 	wood.grow(self)
 	food.grow()

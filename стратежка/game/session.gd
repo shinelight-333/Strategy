@@ -248,7 +248,7 @@ func select_action(id: String):
 				open(id)
 
 func idle() -> bool:
-	return not game.inspecting() and not game.object_open and not game.context.has_area() and not game.rolling and not game.boxing and game.build=="" and game.route.is_empty() and not game.object_selected and game.world.work.is_empty() and game.until_dawn==0 and game.auto_goal==""
+	return not game.inspecting() and not game.object_open and not game.context.has_area() and not game.rolling and not game.boxing and game.build=="" and game.route.is_empty() and not game.object_selected and game.world.work.is_empty() and game.until_dawn==0 and game.auto_goal=="" and game.estate_page=="" and game.plan_id==""
 
 func _input(event):
 	if not game:

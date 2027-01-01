@@ -99,7 +99,7 @@ func draw_supplies():
 		if game.outlining:
 			diamond(iso(game.cursor_cell()),TILE,Color(ICE,0.24),ICE,3)
 	elif game.overlay=="yard":
-		diamond(Vector2.ZERO,TILE*world.plot.size.x,Color(ICE,0.1),ICE,2)
+		diamond(iso(world.plot_center()),TILE*world.plot.size.x,Color(ICE,0.1),ICE,2)
 		diamond(iso(game.cursor_cell()),TILE,Color(GOLD,0.6),GOLD,3)
 	elif not game.details and not game.results and (game.selected or game.show_zones):
 		for zone in world.logistics.zones(world).values():
@@ -201,6 +201,7 @@ func _draw():
 	var focus: Vector2i = game.cursor_cell()
 	var build: String = game.build
 	var land := TILE * float(world.plot.size.x)
+	var center := iso(world.plot_center())
 	var glow := 0.65 + 0.2 * sin(clock*2)
 	var sunlight: Vector4 = world.cycle.light()
 	var cast: Vector2 = world.cycle.shadow()
@@ -227,22 +228,22 @@ func _draw():
 			draw_circle(at,1.8,Color("fff994",pulse))
 	if world.dome_end > 0:
 		# Circumscribe the square, including the corners of the estate.
-		draw_set_transform(Vector2.ZERO, 0, Vector2(1,0.5))
+		draw_set_transform(center, 0, Vector2(1,0.5))
 		for w in [36,24,14,7,3]:
 			draw_circle(Vector2.ZERO,land.x,Color(0.1,1,1,glow*3/w),false,w,true)
 		draw_circle(Vector2.ZERO,land.x,Color("d4ffff"),false,1.8,true)
 		draw_set_transform(Vector2.ZERO)
 	if world.cycle.night and not game.grid and build=="" and not game.territory and game.work_mode=="":
 		# У кромки опасной зоны показываем точную границу клеток под аркой купола.
-		diamond(Vector2.ZERO,land,Color.TRANSPARENT,Color("3ef3ff28"),6)
-		diamond(Vector2.ZERO,land,Color.TRANSPARENT,Color("89f9ffc9"),1.4)
+		diamond(center,land,Color.TRANSPARENT,Color("3ef3ff28"),6)
+		diamond(center,land,Color.TRANSPARENT,Color("89f9ffc9"),1.4)
 	if game.grid or build != "" or game.territory or game.work_mode!="":
-		diamond(Vector2.ZERO, land, Color("a6ffec0d"), ICE, 2)
+		diamond(center, land, Color("a6ffec0d"), ICE, 2)
 		if game.grid:
 			for i in range(1,world.plot.size.x):
 				var t: float = float(i)/world.plot.size.x
 				for sign_x in [-1,1]:
-					var start := Vector2(sign_x*land.x*(1-t),-land.y*t)
+					var start := center+Vector2(sign_x*land.x*(1-t),-land.y*t)
 					draw_line(start,start+Vector2(-sign_x*land.x,land.y),Color("ccfff344"),1,true)
 	draw_supplies()
 	if game.dropping:
@@ -296,6 +297,7 @@ func _draw():
 			for i in 10:
 				var pos := point+Vector2(sin(i*12.3)*width*0.38, -fmod(clock*23+i*17,width*0.72))
 				diamond(pos,Vector2(2,4),Color(ICE,glow))
+	game.draw_sites(self)
 	if game.arrival >= 0:
 		portal_light(iso(world.placed.portal)-Vector2(0,51))
 	var people: Array = world.residents.duplicate()
@@ -375,7 +377,7 @@ func portal_light(p: Vector2):
 		diamond(p+offset,Vector2(3,8)*(1.0-phase),Color.WHITE)
 
 func draw_resident(person):
-	var t: float = game.arrival_progress(person.uid-1)
+	var t: float = game.arrival_progress(world.newcomers.find(person)) if game.arrival>=0 and person in world.newcomers else 1.0
 	if t <= 0:
 		return
 	var pos := person_position(person)
@@ -392,7 +394,9 @@ func draw_resident(person):
 	oval(pos,Vector2(26,8),Color("173533aa"))
 	var bob := absf(sin(clock*21))*4 if trails.has(person) else 0.0
 	person.profession.art.figure(self,person.look,pos+Vector2(0,3-bob),78.0*minf(1,0.5+t*3))
-	if person.cargo>0 and person.logs:
+	if person.life.load>0:
+		item_icon("stone",pos+Vector2(-12,-19),0.84)
+	elif person.cargo>0 and person.logs:
 		wood_icon(pos+Vector2(-10,-25-bob),1.2)
 	elif person.cargo>0:
 		supply_icon(0,pos+Vector2(-13,-12-bob),30)
@@ -435,6 +439,8 @@ func status_lines(p) -> Array:
 		rows.append(name_text)
 	if ui.danger and world.battle.near(world,p):
 		rows.append("Опасность!")
+	if ui.danger and (p.life.hunger>0 or p.life.thirst>0):
+		rows.append("Жажда" if p.life.thirst>0 else "Голод")
 	if ui.job:
 		rows.append(p.profession.title)
 	if ui.action and p.order!="":

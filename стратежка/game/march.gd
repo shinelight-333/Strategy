@@ -125,6 +125,10 @@ static func issue(w, members: Array, action: String, target: Vector2i, running: 
 	if action not in TRAVEL and action not in ["rest","stop"] and action not in w.food.WORK:
 		return "Неизвестный приказ"
 	for p in members:
+		if p.life.revolt or (action in w.food.WORK and p.loyalty<w.rules.low_loyalty and randi_range(1,100)<=w.rules.refusal):
+			return p.first_name+" отказывается  ·  низкая лояльность"
+		if p.military() and (action in w.food.WORK or repeat_lord):
+			return "Назначьте на работу гражданских"
 		if p.hp<=0 or p not in w.residents:
 			return "Житель недоступен"
 		if p.cell.distance_squared_to(w.lord.cell)>w.rules.horn_range*w.rules.horn_range:
