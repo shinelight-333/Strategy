@@ -13,7 +13,41 @@ var traits: Array[Dictionary] = []
 var potential: float
 var equipment: Dictionary
 var look: Dictionary
-var task := "Ждёт приказа"
+var order := ""
+var target := Vector2i.ZERO
+var destination := Vector2i.ZERO
+var sprint := false
+var recovering := false
+var blocked := false
+var task: String:
+	get:
+		if recovering or order == "rest":
+			return "Отдыхает"
+		if blocked:
+			return "Ждёт прохода"
+		match order:
+			"move": return "Бежит к цели" if sprint else "Идёт к цели"
+			"follow": return "С лордом"
+			"home": return "Возвращается"
+		return "Ждёт приказа"
+
+func set_order(action: String, anchor: Vector2i, goal: Vector2i, running: bool):
+	order = action
+	target = anchor
+	destination = goal
+	sprint = running
+	recovering = false
+	blocked = false
+
+func stop():
+	set_order("",cell,cell,false)
+
+func recover():
+	super()
+	if order == "rest" and energy == max_energy:
+		stop()
+	if recovering and fatigue() == 0:
+		recovering = false
 
 func _init(settings: Dictionary):
 	super(settings)

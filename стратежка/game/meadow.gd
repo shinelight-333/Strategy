@@ -1,17 +1,16 @@
-extends "res://game/population.gd"
+extends "res://game/orders_ui.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
 const KEYS := {KEY_W:Vector2i.UP, KEY_A:Vector2i.LEFT, KEY_S:Vector2i.DOWN, KEY_D:Vector2i.RIGHT}
-var focus := Vector2.ZERO
 var cooldown := 0.0
-var dragging := false
 var debug_index := 0
 
 func _ready():
 	field = Field.new()
 	field.game = self
 	field.world = world
+	world.resident_moved.connect(field.track_step)
 	field.z_index = -1
 	field.position = CENTER
 	var forest := Forest.new()
@@ -24,19 +23,28 @@ func _process(delta: float):
 	pointer = get_local_mouse_position()
 	timeout = maxf(0,timeout-delta)
 	cooldown -= delta
-	if not inspecting() and not route.is_empty() and cooldown <= 0:
-		walk(route.pop_front())
+	if not inspecting() and not boxing and not route.is_empty() and cooldown <= 0:
+		var goal: Vector2i = route.back()
+		route = world.route(goal)
+		if route.is_empty():
+			say("Маршрут перекрыт")
+		else:
+			var next: Vector2i = route.pop_front()
+			walk(next)
+			if not world.free_cell(next):
+				route = world.route(goal)
 	var speed := 1.0-exp(-delta*19)
 	field.clock += delta
+	field.animate_steps(delta)
 	field.hero_pos = field.hero_pos.lerp(iso(world.lord.cell),speed)
 	if arrival >= 0:
 		arrival += delta
 		if arrival_progress(world.residents.size()-1) == 1:
 			arrival = -1
 			results = true
-	if selected:
-		focus = iso(selected.cell)
-	elif not territory:
+	if selected and (not lock_camera or details):
+		focus = field.person_position(selected)
+	elif not selected and not territory:
 		focus = field.hero_pos
 	field.scale = Vector2.ONE*ZOOMS[zoom]
 	var center := CENTER
@@ -49,8 +57,9 @@ func _process(delta: float):
 		frame_group(false)
 		center.y = 164
 	elif not world.residents.is_empty() and not folded:
-		center.y = 294 if selected else 253
+		center.y = 253
 	field.position = center-focus*field.scale
+	refresh_preview()
 	field.queue_redraw()
 	queue_redraw()
 
@@ -63,10 +72,6 @@ func frame_group(with_portal: bool):
 	focus = bounds.get_center()
 	var height := 510.0 if with_portal else 215.0
 	field.scale = Vector2.ONE*minf(height/bounds.size.y,1.0)
-
-func say(message: String):
-	notice = message
-	timeout = 2.4
 
 func walk(to: Vector2i):
 	var error := world.step(to,running)
@@ -83,23 +88,40 @@ func _input(event):
 		return
 	if event is InputEventMouseMotion:
 		pointer = event.position
-		if dragging and territory:
-			focus = (focus-event.relative/field.scale).clamp(-TILE*25,TILE*25)
+		if dragging and (territory or selected) and not details and not results:
+			lock_camera = true
+			focus = (focus-event.relative/field.scale).clamp(-TILE*64,TILE*64)
 	if event is InputEventMouseButton:
 		pointer = event.position
 		if event.button_index == MOUSE_BUTTON_MIDDLE:
 			dragging = event.pressed and over_field()
 		if not event.pressed:
+			if boxing and event.button_index==MOUSE_BUTTON_LEFT:
+				if not pick_map(event.ctrl_pressed,false) and over_field() and not selected:
+					select_cell(cursor_cell())
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			for id in buttons:
 				if buttons[id].has_point(pointer):
+					if event.ctrl_pressed and id.begins_with("pick_"):
+						var uid: int = id.get_slice("_",1).to_int()
+						for person in world.residents:
+							if person.uid==uid:
+								toggle_member(person,true,false)
+								return
 					command(id)
 					return
 		if modal:
 			return
+		if context.has_area():
+			context = Rect2()
+			buttons.clear()
+			return
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			back()
+			if not results and not details and not targeting and build=="" and over_field() and (selected or person_at(pointer)):
+				open_menu()
+			else:
+				back()
 			return
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_LEFT,MOUSE_BUTTON_WHEEL_RIGHT]:
 			if details:
@@ -113,8 +135,15 @@ func _input(event):
 			MOUSE_BUTTON_WHEEL_UP: zoom = mini(2,zoom+1)
 			MOUSE_BUTTON_WHEEL_DOWN: zoom = maxi(0,zoom-1)
 			MOUSE_BUTTON_LEFT:
-				if over_field() and not selected:
-					if build=="" and portal_hit():
+				if over_field():
+					if targeting:
+						issue_order("move",cursor_cell())
+					elif not world.residents.is_empty():
+						box_start = pointer
+						boxing = true
+						if event.double_click:
+							pick_map(event.ctrl_pressed,true)
+					elif build=="" and portal_hit():
 						first_summon()
 					else:
 						select_cell(cursor_cell())
@@ -124,6 +153,23 @@ func _input(event):
 			if code == KEY_ENTER and not event.echo:
 				command("begin" if remaining==0 else "auto")
 			return
+		if not world.residents.is_empty() and not details and not results and not event.echo:
+			if code>=KEY_0 and code<=KEY_9:
+				use_group(code-KEY_0,event.ctrl_pressed)
+				return
+			if selected:
+				if code in SHORTCUTS:
+					var action: String = ACTIONS[SHORTCUTS.find(code)]
+					if action!="move" or not targeting:
+						issue_order(action)
+					return
+				match code:
+					KEY_SPACE:
+						if not targeting and not context.has_area():
+							command("wait_group")
+						return
+					KEY_SHIFT: command("pace")
+					KEY_G: grid = not grid
 		if inspecting():
 			if event.echo:
 				return
@@ -169,15 +215,13 @@ func portal_hit() -> bool:
 	return ((local+Vector2(0,width*0.32))/(Vector2(0.31,0.42)*width)).length_squared() <= 1.0
 
 func return_to_lord():
-	selected = null
-	details = false
-	results = false
-	territory = false
-	dragging = false
-	buttons.clear()
+	choose([])
+	arrivals.clear()
 
 func back():
-	if details:
+	if context.has_area() or targeting or boxing:
+		clear_orders_ui()
+	elif details:
 		details = false
 		if results:
 			selected = null
@@ -200,31 +244,53 @@ func first_summon(skip_animation := false):
 		arrival = 0.0
 
 func population_command(id: String):
-	if id.begins_with("pick_") or id.begins_with("inspect_"):
-		cancel()
-		return_to_lord()
+	if id.begins_with("group_"):
+		use_group(id.get_slice("_",1).to_int(),false)
+		return
+	if id.begins_with("mark_"):
+		var p := world.residents[id.get_slice("_",1).to_int()]
+		if p in arrivals:
+			arrivals.erase(p)
+		else:
+			arrivals.append(p)
+		return
+	if id.begins_with("pick_") or id.begins_with("inspect_") or id.begins_with("glass_"):
 		var index := id.get_slice("_",1).to_int()
-		if id.begins_with("inspect_"):
+		if not id.begins_with("pick_"):
 			results = true
 			details = true
 			selected = world.residents[index]
+			buttons.clear()
 		else:
 			for person in world.residents:
 				if person.uid == index:
-					selected = person
+					choose([person])
 					break
 		return
+	if id in ACTIONS:
+		var direct := id=="move" and context.has_area() and world.free_cell(menu_target) and menu_target!=world.lord.cell
+		if id=="move":
+			targeting = direct
+		issue_order(id,menu_target)
+		return
 	match id:
+		"all":
+			if arrivals.size()==world.residents.size():
+				arrivals.clear()
+			else:
+				arrivals.assign(world.residents)
+		"dispatch","send_one":
+			choose(arrivals if id=="dispatch" else [selected])
+			issue_order("move")
+		"pace": sprint = not sprint
+		"wait_group":
+			if not targeting:
+				timeout = 0
+				world.finish_turn()
 		"close","close_card": back()
 		"lord","lord_button": return_to_lord()
-		"detail": details = true
 		"find":
-			details = false
-			results = false
-			folded = false
-			if not filtered().has(selected):
-				profession = ""
-			roster_start = mini(filtered().find(selected),maxi(0,filtered().size()-PAGE))
+			choose([selected])
 		"prev","next": scroll_people(-1 if id=="prev" else 1)
 		"fold": folded = not folded
 		"filter":
@@ -260,7 +326,7 @@ func command(id: String):
 		world.lord.prepare(world.lord.talent)
 		return
 	timeout = 0
-	if inspecting() or id in ["fold","filter","prev","next"] or id.begins_with("pick_"):
+	if inspecting() or id in ["fold","filter","prev","next"] or id.begins_with("pick_") or id.begins_with("group_"):
 		population_command(id)
 		return
 	if id=="portal" and world.placed.has(id):

@@ -4,6 +4,56 @@ var game
 var world
 var hero_pos := Vector2.ZERO
 var clock := 0.0
+var trails := {}
+var positions := {}
+
+func track_step(p, origin: Vector2i, destination: Vector2i):
+	if not trails.has(p):
+		trails[p] = []
+		positions[p] = iso(origin)
+	trails[p].append(iso(destination))
+
+func person_position(p) -> Vector2:
+	return positions.get(p,iso(p.cell))
+
+# Анимация следует уже рассчитанным шагам, не меняя состояние мира.
+func animate_steps(delta: float):
+	for p in trails.keys():
+		var trail: Array = trails[p]
+		var pixels := delta*maxf(215,trail.size()*75)
+		while not trail.is_empty() and pixels>0:
+			var next: Vector2 = trail.front()
+			var length: float = positions[p].distance_to(next)
+			positions[p] = positions[p].move_toward(next,pixels)
+			pixels -= length
+			if pixels>=0:
+				trail.pop_front()
+		if trail.is_empty():
+			trails.erase(p)
+			positions.erase(p)
+
+func draw_routes():
+	if game.details or game.results or game.context.has_area():
+		return
+	var anchors := {}
+	for p in game.preview:
+		var slot: Dictionary = game.preview[p]
+		var anchor: Vector2i = game.cursor_cell() if game.targeting else world.lord.cell if p.order=="follow" else p.target
+		anchors[anchor] = true
+		var tint := GOLD if p==game.selected else ICE
+		var last := iso(p.cell)
+		for cell in slot.path:
+			var point := iso(cell)
+			var heading := (point-last).normalized()
+			var mid := last.lerp(point,0.5)
+			draw_line(last,point,Color(INK,0.6),4,true)
+			draw_line(last,point,tint,1.8,true)
+			for side in [-1,1]:
+				draw_line(mid,mid-heading*5+heading.orthogonal()*side*4,tint,2,true)
+			last = point
+		diamond(last,TILE*0.68,Color(tint,0.26),tint,2)
+	for anchor in anchors:
+		diamond(iso(anchor),TILE,Color(GOLD,0.24),GOLD,3)
 
 func _draw():
 	var focus: Vector2i = game.cursor_cell()
@@ -25,7 +75,7 @@ func _draw():
 				for sign_x in [-1,1]:
 					var start := Vector2(sign_x*land.x*(1-t),-land.y*t)
 					draw_line(start,start+Vector2(-sign_x*land.x,land.y),Color("ccfff344"),1,true)
-	if game.over_field() and not game.modal and not game.inspecting():
+	if game.over_field() and not game.modal and (not game.inspecting() or game.targeting):
 		if build == "" and world.MAP.has_point(focus):
 			diamond(iso(focus),TILE,Color("e9ffef2d"),PALE if world.free_cell(focus) else Color.SALMON,1.5)
 		elif build != "":
@@ -37,6 +87,7 @@ func _draw():
 		oval(iso(point),Vector2(5,3),GOLD)
 	if not game.route.is_empty():
 		diamond(iso(game.route.back()),TILE,Color.TRANSPARENT,GOLD,2)
+	draw_routes()
 	var order: Array = world.placed.keys()
 	order.sort_custom(func(a,b): return iso(world.placed[a]).y < iso(world.placed[b]).y)
 	for id in order:
@@ -46,6 +97,11 @@ func _draw():
 		var width: float = world.buildings[id].width
 		oval(point+Vector2(5,4),Vector2(width*0.52,width*0.16), Color("092e4577"))
 		var hidden := absf(hero_pos.x-point.x) < width*0.46 and hero_pos.y < point.y and hero_pos.y > point.y-width
+		for p in world.residents:
+			var offset := person_position(p)-point
+			if absf(offset.x)<width*0.46 and offset.y<0 and offset.y>-width:
+				hidden = true
+				break
 		structure(id,point,Color(1,1,1,0.55 if hidden else 1.0))
 		if id == "portal" or id == "dome":
 			for i in 10:
@@ -67,6 +123,8 @@ func _draw():
 		draw_lord()
 	if game.selected:
 		draw_resident(game.selected)
+	if game.arrival<0 and (not game.results or game.details):
+		draw_names(people)
 
 func portal_light(p: Vector2):
 	var flash := exp(-game.arrival*3.0)+0.23
@@ -81,26 +139,64 @@ func draw_resident(person):
 	var t: float = game.arrival_progress(person.uid-1)
 	if t <= 0:
 		return
-	var pos := iso(person.cell)
+	var pos := person_position(person)
 	if t < 1:
 		var origin := iso(world.placed.portal)-Vector2(0,18)
 		var eased := smoothstep(0,1,t)
 		pos = origin.lerp(pos,eased)-Vector2(0,36*sin(t*PI))
 		for i in 6:
 			diamond(pos+Vector2(sin(clock*6+i)*22,-fmod(clock*70+15*i,85)),Vector2(2,5),ICE)
-	var active: bool = game.selected == person
+	var active: bool = game.selected == person or person in game.members
 	if active:
 		oval(pos,Vector2(36,13),Color("42ffff55"))
 		oval(pos,Vector2(31,10),ICE)
 	oval(pos,Vector2(26,8),Color("173533aa"))
-	person.profession.art.figure(self,person.look,pos+Vector2(0,3),78.0*minf(1,0.5+t*3))
-	if game.arrival >= 0 or ((game.zoom==0 or game.results) and not active):
-		return
-	var head := pos-Vector2(0,85)
+	var bob := absf(sin(clock*21))*4 if trails.has(person) else 0.0
+	person.profession.art.figure(self,person.look,pos+Vector2(0,3-bob),78.0*minf(1,0.5+t*3))
+func draw_names(people: Array):
+	var taken := [Rect2(hero_pos-Vector2(39,155),Vector2(78,163))]
+	var hover = game.person_at(game.pointer) if game.over_field() and not game.details else null
+	for p in people:
+		taken.append(Rect2(person_position(p)-Vector2(21,77),Vector2(42,80)))
+	for priority in [game.selected,hover]:
+		if priority:
+			people.erase(priority)
+			people.push_front(priority)
+	for person in people:
+		if game.zoom==0 and person!=hover and person!=game.selected:
+			continue
+		var head := person_position(person)-Vector2(0,85)
+		var line_height := 45 if world.groups.values().any(func(ids): return person.uid in ids) else 25
+		var bounds := Rect2(head-Vector2(42,line_height),Vector2(84,line_height+6))
+		if taken.any(func(rect): return rect.intersects(bounds)):
+			if person!=hover and person!=game.selected:
+				continue
+			var placed := false
+			for offset in [Vector2(0,-62),Vector2(-94,-48),Vector2(94,-48),Vector2(0,-115)]:
+				var shifted := Rect2(bounds.position+offset,bounds.size)
+				if not taken.any(func(rect): return rect.intersects(shifted)):
+					draw_line(head,head+offset,Color(ICE,0.65),1.5,true)
+					head += offset
+					bounds = shifted
+					placed = true
+					break
+			if not placed and person!=hover:
+				continue
+		taken.append(bounds)
+		nameplate(person,head,person in game.members or person==game.selected)
+
+func nameplate(person, head: Vector2, active: bool):
 	draw_rect(Rect2(head-Vector2(27,4),Vector2(54,8)),INK)
 	draw_rect(Rect2(head-Vector2(25,2),Vector2(50.0*person.hp/person.max_hp,4)),Color("97ed42"))
 	diamond(head+Vector2(34,0),Vector2(5,6),GOLD,INK)
 	label(head-Vector2(0,10),person.first_name,16,ICE if active else Color.WHITE,true,true)
+	var numbers := PackedStringArray()
+	for n in world.groups:
+		if person.uid in world.groups[n]:
+			numbers.append(str(n))
+	if not numbers.is_empty():
+		var text := " ".join(numbers) if numbers.size()<=4 else numbers[0]+" +"+str(numbers.size()-1)
+		label(head-Vector2(0,30),text,15,GOLD,true,true)
 
 func draw_lord():
 	oval(hero_pos,Vector2(29,9),Color("16373499"))

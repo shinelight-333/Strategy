@@ -10,6 +10,14 @@ const RED := Color("ff9980")
 const Resident = preload("res://game/resident.gd")
 var world := World.new()
 var selected: Resident
+var members := []
+var arrivals := []
+var targeting := false
+var sprint := false
+var preview := {}
+var preview_text := ""
+var context := Rect2()
+var menu_target := Vector2i.ZERO
 var folded := false
 var results := false
 var details := false
@@ -74,7 +82,8 @@ func _draw():
 	if world.residents.is_empty() or arrival >= 0:
 		label(Vector2(402,30),"Ядро   %d       Свитки   %d" % [int(world.inventory.has("Ядро территории")),world.buildings.size()-world.placed.size()],18)
 	else:
-		label(Vector2(402,30),"Жители   %d       Свободны   %d" % [world.residents.size(),world.residents.size()],18)
+		var idle := world.residents.filter(func(p): return p.order=="").size()
+		label(Vector2(402,30),"Жители   %d       Свободны   %d" % [world.residents.size(),idle],18)
 	if world.dome_end > 0:
 		var left := world.dome_end-world.elapsed()
 		label(Vector2(725,30),"Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60],18,ICE)
@@ -155,7 +164,7 @@ func minimap():
 			diamond(mid+iso(world.placed[id])*factor,Vector2(4,4),Color.WHITE)
 	if arrival < 0:
 		for person in world.residents:
-			draw_circle(mid+iso(person.cell)*factor,3,Color.WHITE if person==selected else ICE)
+			draw_circle(mid+iso(person.cell)*factor,3,Color.WHITE if person in members else ICE)
 	draw_circle(mid+iso(world.lord.cell)*factor,4,GOLD)
 	var view := Rect2(mid+field.to_local(Vector2(0,48))*factor,Vector2(1440,field_bottom()-48)*factor/field.scale.x)
 	draw_rect(view,Color("ffffff88"),false,1)
@@ -167,7 +176,7 @@ func hint():
 	if territory:
 		line = "Средняя кнопка   Переместить камеру       Tab   К лорду"
 	if not route.is_empty():
-		line = "Осталось шагов   %d       ПКМ   Остановиться" % route.size()
+		line = "%s     ·     ПКМ   Остановиться" % travel_estimate(world.lord,route.size(),running)
 	if build != "":
 		var error := world.placement_error(build,cursor_cell())
 		line = (error if error != "" else "ЛКМ   Установить бесплатно") + "      ПКМ   Отменить"
@@ -193,6 +202,12 @@ func hint():
 		for i in world.lord.stats.size():
 			label(Vector2(301+(i%2)*265,491+int(i/2.0)*27),"%s   %d" % [world.Actor.STATS[i],world.lord.stats[i]],17,ICE)
 		draw_set_transform(Vector2.ZERO)
+
+func travel_estimate(person, steps: int, fast: bool, turns := 0) -> String:
+	if turns==0:
+		turns = person.travel_turns(steps,fast)
+	var duration := "ходов ≈ %d" % turns if turns>0 else "не хватит сил"
+	return "%d шаг.   ·   %d ОД   ·   %s" % [steps,person.travel_cost(fast)*steps,duration]
 
 func awakening():
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("03122766"))

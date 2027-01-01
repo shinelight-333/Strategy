@@ -2,6 +2,7 @@ extends RefCounted
 
 const Actor = preload("res://game/actor.gd")
 const Resident = preload("res://game/resident.gd")
+const March = preload("res://game/march.gd")
 const MAP := Rect2i(-32, -32, 65, 65)
 const DAY := 1440
 var rules := {}
@@ -21,6 +22,9 @@ var names: Dictionary
 var turn := 0
 var dome_end := -1
 var paths := AStarGrid2D.new()
+var lord_active := false
+var groups := {}
+signal resident_moved(person, origin, destination)
 
 func table(name: String) -> Dictionary:
 	var f := FileAccess.open("res://data/" + name + ".csv", FileAccess.READ)
@@ -219,6 +223,7 @@ func summon() -> String:
 		person.first_name = name_row.female if person.female else name_row.male
 		person.full_name = person.first_name+" "+last[i%last.size()].family
 		person.roll_profile(professions.farmer,features.values(),traits.values())
+		person.begin_round(lord.round_number)
 		# В ленте различаем лица даже при совпадающем костюме.
 		for attempt in 32:
 			person.look = person.profession.art.variant(person.female)
@@ -233,23 +238,91 @@ func summon() -> String:
 func elapsed() -> int:
 	return turn * rules.minutes_per_turn
 
+func store_group(number: int, members: Array):
+	groups[number] = members.map(func(p): return p.uid)
+
+func recall_group(number: int) -> Array:
+	var ids: Array = groups.get(number,[])
+	return residents.filter(func(p): return p.uid in ids and p.hp>0)
+
+func issue(members: Array, action: String, target := Vector2i.ZERO, running := false) -> String:
+	return March.issue(self,members,action,target,running)
+
+func precedes(a: Actor, b: Actor) -> bool:
+	if a.initiative()!=b.initiative():
+		return a.initiative()>b.initiative()
+	if a.tie_break!=b.tie_break:
+		return a.tie_break>b.tie_break
+	return a.uid<b.uid
+
+# Пока игрок выбирает следующие действия в своей очереди, быстрые
+# участники этого круга уже походили, медленные ещё ждут.
+func play_part(before_lord: bool) -> bool:
+	var moved := false
+	var ordered := residents.duplicate()
+	ordered.sort_custom(precedes)
+	for person in ordered:
+		if precedes(person,lord)==before_lord and March.moving(person):
+			if March.act(self,person):
+				moved = true
+	return moved
+
+func begin_next_round():
+	var number := lord.round_number+1
+	lord.begin_round(number)
+	for p in residents:
+		p.begin_round(number)
+	lord_active = false
+
 func finish_turn():
-	lord.recover()
+	# Пробел отдаёт остаток хода остальным участникам. После полного
+	# круга без движения повторять поиск заблокированных путей незачем.
+	var partial := lord_active
+	while true:
+		var moved := false
+		if not lord_active:
+			moved = play_part(true)
+		moved = play_part(false) or moved
+		if not partial and not moved:
+			break
+		if not residents.any(March.moving):
+			break
+		begin_next_round()
+		partial = false
+	for actor in [lord]+residents:
+		if actor.hp>0:
+			actor.recover()
+			actor.begin_turn()
+	lord_active = false
 	turn += 1
-	lord.begin_turn()
 	if dome_end > 0 and elapsed() >= dome_end:
 		paths.fill_solid_region(footprint("dome", placed.dome), false)
 		dome_end = 0
 
 func step(target: Vector2i, running: bool) -> String:
+	if lord.hp<=0:
+		return "Лорд не может двигаться"
 	if not free_cell(target) or (lord.cell - target).length_squared() != 1:
 		return "Проход закрыт"
-	if running and lord.energy < rules.run_energy + lord.fatigue():
+	if running and lord.energy < lord.run_cost():
 		return "Мало сил для бега. Перейдите на шаг или отдохните"
-	# До введения приказов действует только лорд. Новый круг не двигает часы.
-	if lord.ap < (rules.run_ap if running else rules.walk_ap):
+	var cost := lord.travel_cost(running)
+	if cost > mini(lord.budget(),rules.round_limit):
+		return "Шаг дороже доступного лимита ОД"
+	if lord.ap < cost:
 		finish_turn()
+	elif lord.round_ap < cost:
+		play_part(false)
+		begin_next_round()
+	if not lord_active:
+		play_part(true)
+		lord_active = true
+	if not free_cell(target):
+		return "Клетку уже заняли"
 	lord.move_to(target, running)
 	if lord.ap < mini(rules.run_ap, rules.walk_ap):
 		finish_turn()
+	elif lord.round_ap < mini(rules.run_ap, rules.walk_ap):
+		play_part(false)
+		begin_next_round()
 	return ""

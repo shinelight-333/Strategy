@@ -62,15 +62,23 @@ func summary():
 		var person := world.residents[i]
 		var x := 324+slot*198
 		var r := Rect2(x-93,365,186,202)
-		button("inspect_"+str(i),r,"",person==selected)
+		button("inspect_"+str(i),r,"",person in arrivals)
+		var mark := Rect2(x-82,376,25,25)
+		draw_rect(mark,ICE,false,1.5)
+		if person in arrivals:
+			label(Vector2(x-69,396),"✓",20,GOLD,true)
+		buttons["inspect_"+str(i)] = Rect2(x-93,405,186,162)
+		buttons["mark_"+str(i)] = Rect2(x-93,365,45,40)
+		buttons["glass_"+str(i)] = Rect2(x-48,365,141,40)
 		person.profession.art.portrait(self,person.look,Vector2(x,435),94)
 		label(Vector2(x,525),person.full_name,18,GOLD,true)
 		label(Vector2(x,549),person.age_text(),16,PALE,true)
 		draw_circle(Vector2(x+70,383),6,ICE,false,2,true)
 		draw_line(Vector2(x+74,388),Vector2(x+81,395),ICE,2,true)
-	label(Vector2(468,612),"Нажмите на портрет, чтобы открыть карточку",17,MUTED,true)
-	label(Vector2(790,612),"%d – %d  /  %d" % [result_start+1,mini(result_start+PAGE,count),count],18,ICE,true)
-	button("close",Rect2(924,582,266,45),"К лорду   ·   Esc",true)
+	button("all",Rect2(230,582,194,45),"Снять отметки" if arrivals.size()==count else "Выбрать всех")
+	button("dispatch",Rect2(438,582,278,45),"Переместить  ·  %d" % arrivals.size(),true,not arrivals.is_empty())
+	label(Vector2(830,612),"%d – %d  /  %d" % [result_start+1,mini(result_start+PAGE,count),count],18,ICE,true)
+	button("close",Rect2(954,582,252,45),"К лорду   ·   Esc")
 
 func roster():
 	var people := filtered()
@@ -82,13 +90,18 @@ func roster():
 		return
 	var title: String = "Все профессии" if profession=="" else world.professions[profession].title
 	button("filter",Rect2(379,y,224,26),title+"    ›",profession!="")
-	label(Vector2(637,y+20),"Колесо   ·   Прокрутка           ЛКМ   ·   Выбрать жителя",16,MUTED)
+	label(Vector2(620,y+20),"Ctrl + ЛКМ   ·   В группу",15,MUTED)
+	for slot in 10:
+		var n := (slot+1)%10
+		var assigned := world.groups.has(n)
+		var same: bool = assigned and members.size()==world.groups[n].size() and members.all(func(p): return p.uid in world.groups[n])
+		button("group_"+str(n),Rect2(826+slot*38,y,33,26),str(n),same,assigned)
 	label(Vector2(1330,y+20),"%d – %d  /  %d" % [roster_start+1,mini(roster_start+PAGE,people.size()),people.size()],17,ICE,true)
 	pager(571,75,roster_start,people.size(),13)
 	for slot in mini(people.size(),PAGE):
 		var person: Resident = people[roster_start+slot]
 		var x := 60+slot*266
-		button("pick_"+str(person.uid),Rect2(x,564,256,84),"",person==selected)
+		button("pick_"+str(person.uid),Rect2(x,564,256,84),"",person in members)
 		person.profession.art.portrait(self,person.look,Vector2(x+46,606),61)
 		label(Vector2(x+89,587),person.full_name,16,GOLD)
 		label(Vector2(x+89,607),person.profession.title+" · "+world.ranks[person.mastery].title,13,PALE)
@@ -108,15 +121,15 @@ func job_title() -> String:
 func worker_panel():
 	var p := selected
 	p.profession.art.portrait(self,p.look,Vector2(471,735),91)
-	label(Vector2(540,693),p.full_name,22,GOLD)
-	label(Vector2(540,719),job_title(),17)
-	label(Vector2(540,746),"Силы",16)
-	meter(Vector2(596,733),122,13,p.energy,p.max_energy,ICE)
-	label(Vector2(732,746),"%d / %d" % [p.energy,p.max_energy],16)
-	label(Vector2(540,779),p.task,18,ICE)
-	button("detail",Rect2(875,695,250,51),"Подробнее",true)
-	button("lord_button",Rect2(1148,695,260,51),"К лорду   ·   Tab")
-	label(Vector2(1140,779),"Осмотр жителя не расходует ход",16,MUTED,true)
+	label(Vector2(540,691),p.full_name,20,GOLD)
+	if members.size()>1:
+		label(Vector2(769,691),"× %d" % members.size(),20,ICE)
+	label(Vector2(540,713),job_title(),16)
+	label(Vector2(540,738),"Силы",16)
+	meter(Vector2(596,725),122,13,p.energy,p.max_energy,ICE)
+	label(Vector2(732,738),"%d / %d" % [p.energy,p.max_energy],16)
+	label(Vector2(540,762),p.task,16,ICE)
+	label(Vector2(540,787),"ОД   %d    ·    Круг %d   ·   %d ОД" % [p.ap,p.round_number,p.round_ap],16)
 
 func dossier():
 	var p := selected
@@ -144,12 +157,14 @@ func dossier():
 	label(Vector2(1076,270),"Физические силы",17)
 	label(Vector2(1270,270),"%d / %d" % [p.energy,p.max_energy],17)
 	meter(Vector2(1076,281),292,11,p.energy,p.max_energy,ICE)
-	label(Vector2(1076,322),p.task,18,ICE)
+	label(Vector2(1076,322),p.task,17,ICE)
+	label(Vector2(1230,322),"ОД  %d  /  %d" % [p.round_ap,p.ap],16,GOLD)
 	label(Vector2(1076,352),"%s    ·    Прочность   %d / %d" % [p.equipment.tool,p.equipment.durability,p.profession.durability],16)
 	discoveries(391,"Особенности",p.features)
 	discoveries(482,"Характер",p.traits)
-	button("find",Rect2(682,579,274,46),"Найти на карте",true)
-	button("close_card",Rect2(975,579,314,46),"К итогам призыва" if results else "Назад   ·   Esc")
+	button("find",Rect2(614,579,228,46),"Найти на карте")
+	button("send_one",Rect2(856,579,226,46),"Переместить",true)
+	button("close_card",Rect2(1096,579,260,46),"К итогам призыва" if results else "Назад   ·   Esc")
 
 func discoveries(y: int, title: String, entries: Array[Dictionary]):
 	draw_line(Vector2(1076,y-25),Vector2(1374,y-25),FRAME)

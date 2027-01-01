@@ -1,0 +1,170 @@
+extends RefCounted
+
+const Resident = preload("res://game/resident.gd")
+const TRAVEL := ["move","home","follow"]
+
+# Решётка уже содержит других жителей. На время поиска освобождаем
+# исходную клетку и учитываем лорда так же, как остальных участников.
+static func route(w, p: Resident, goal: Vector2i) -> Array[Vector2i]:
+	if goal == p.cell or goal == w.lord.cell or not w.free_cell(goal):
+		return []
+	var grid: AStarGrid2D = w.paths
+	grid.set_point_solid(p.cell,false)
+	grid.set_point_solid(w.lord.cell)
+	var path := grid.get_id_path(p.cell,goal)
+	grid.set_point_solid(w.lord.cell,false)
+	grid.set_point_solid(p.cell)
+	if not path.is_empty():
+		path.pop_front()
+	return path
+
+static func distance(a: Vector2i, b: Vector2i) -> int:
+	var delta := (a-b).abs()
+	return maxi(delta.x,delta.y)
+
+# Учитываем интервалы в изометрической проекции. В узком проходе
+# можно встать плотнее, но две фигуры не займут одну клетку.
+static func spacing(a: Vector2i, b: Vector2i) -> int:
+	var d := a-b
+	if absi(d.x+d.y)>=8:
+		return 0
+	return maxi(0,3-absi(d.x-d.y))
+
+# Для сопровождения оставляем лорду место для шага. Цель возвращения
+# находится за стеной дома, внутри владения.
+static func find_slot(w, p: Resident, action: String, anchor: Vector2i, taken: Dictionary) -> Dictionary:
+	var start := 0
+	if action == "home":
+		start = w.buildings.house.radius+1
+	elif action == "follow":
+		start = w.rules.follow_radius
+	var choices: Array[Vector2i] = []
+	var scores := {}
+	var limit: int = w.rules.formation_radius
+	if action in ["follow","home"]:
+		limit = start+1
+	for radius in range(start,maxi(start,limit)+1):
+		for x in range(-radius,radius+1):
+			for y in range(-radius,radius+1):
+				if maxi(absi(x),absi(y)) != radius:
+					continue
+				var cell := anchor+Vector2i(x,y)
+				if taken.has(cell) or cell == w.lord.cell:
+					continue
+				if action=="home" and not w.plot.has_point(cell):
+					continue
+				if cell == p.cell or w.free_cell(cell):
+					choices.append(cell)
+					var overlap := spacing(cell,w.lord.cell)
+					for reserved in taken:
+						var gap := spacing(cell,reserved)
+						overlap += maxi(0,gap-1) if action=="move" else gap
+					var score := radius*3+overlap*9+cell.distance_to(p.cell)
+					# Сначала заполняем ближайшие два кольца. Более дальние
+					# нужны только при тесноте или непроходимых препятствиях.
+					if action=="move" and distance(cell,anchor)>2:
+						score += 100*radius
+					if action=="move" and (x-y)%2!=0:
+						score += 6
+					if action=="home" and x+y<2:
+						score += 60
+					scores[cell] = score
+		if radius==0 and not choices.is_empty():
+			break
+	choices.sort_custom(func(a,b): return scores[a]<scores[b])
+	for goal in choices:
+		var path := route(w,p,goal)
+		if goal==p.cell or not path.is_empty():
+			return {"goal":goal,"path":path}
+	return {}
+
+static func plan(w, members: Array, action: String, target: Vector2i) -> Dictionary:
+	var anchor := target
+	if action == "home":
+		anchor = w.placed.house
+	elif action == "follow":
+		anchor = w.lord.cell
+	if action == "move" and (not w.free_cell(anchor) or anchor==w.lord.cell):
+		return {}
+	var taken := {}
+	var slots := {}
+	var ordered := members.duplicate()
+	ordered.sort_custom(func(a,b): return a.cell.distance_squared_to(anchor)<b.cell.distance_squared_to(anchor))
+	for p in ordered:
+		var slot := find_slot(w,p,action,anchor,taken)
+		if slot.is_empty() or (slots.is_empty() and action=="move" and slot.goal!=anchor):
+			return {}
+		taken[slot.goal] = true
+		slots[p] = slot
+	return slots
+
+static func issue(w, members: Array, action: String, target: Vector2i, running: bool) -> String:
+	if members.is_empty():
+		return "Выберите жителей"
+	if action not in TRAVEL and action not in ["rest","stop"]:
+		return "Неизвестный приказ"
+	for p in members:
+		if p.hp<=0 or p not in w.residents:
+			return "Житель недоступен"
+		if p.cell.distance_squared_to(w.lord.cell)>w.rules.horn_range*w.rules.horn_range:
+			return "%s не слышит рог. Подведите лорда ближе" % p.first_name
+	var slots := {}
+	if action in TRAVEL:
+		slots = plan(w,members,action,target)
+		if slots.is_empty():
+			return "Нет пути для всей группы. Выберите другую клетку"
+	for p in members:
+		if action == "stop":
+			p.stop()
+		elif action == "rest":
+			p.set_order(action,p.cell,p.cell,false)
+		else:
+			var anchor: Vector2i = w.lord.cell if action=="follow" else w.placed.house if action=="home" else target
+			p.set_order(action,anchor,slots[p].goal,running)
+	return ""
+
+static func moving(p: Resident) -> bool:
+	return p.order in TRAVEL and p.hp>0 and not p.recovering and p.ap>=p.travel_cost(p.sprint)
+
+static func path_for(w, p: Resident) -> Dictionary:
+	var anchor: Vector2i = w.lord.cell if p.order=="follow" else p.target
+	if anchor == p.target:
+		if p.cell == p.destination:
+			return {"goal":p.cell,"path":[]}
+		var path := route(w,p,p.destination)
+		if not path.is_empty():
+			return {"goal":p.destination,"path":path}
+	var taken := {}
+	for other in w.residents:
+		if other!=p and other.order=="":
+			taken[other.cell] = true
+		if other != p and other.order in TRAVEL and (other.order!="follow" or other.target==w.lord.cell):
+			taken[other.destination] = true
+	return find_slot(w,p,p.order,anchor,taken)
+
+static func act(w, p: Resident) -> bool:
+	var moved := false
+	while moving(p) and p.round_ap>=p.travel_cost(p.sprint):
+		var slot := path_for(w,p)
+		p.blocked = slot.is_empty()
+		if p.blocked:
+			break
+		p.destination = slot.goal
+		if p.order=="follow":
+			p.target = w.lord.cell
+		if not slot.path.is_empty():
+			if p.sprint and p.needs_break(p.energy):
+				p.recovering = true
+				break
+			var next: Vector2i = slot.path[0]
+			var origin := p.cell
+			w.paths.set_point_solid(p.cell,false)
+			p.move_to(next,p.sprint)
+			w.paths.set_point_solid(p.cell)
+			w.resident_moved.emit(p,origin,next)
+			moved = true
+		if p.cell == p.destination:
+			if p.order!="follow":
+				p.stop()
+			break
+	return moved

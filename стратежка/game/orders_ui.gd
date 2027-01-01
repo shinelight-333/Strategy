@@ -1,0 +1,210 @@
+extends "res://game/population.gd"
+
+const ICONS = preload("res://art/commands.tres")
+const ACTIONS := ["move","follow","home","stop","rest","detail"]
+const TITLES := ["Переместить","За лордом","Домой","Стоп","Отдых","Подробнее"]
+const SHORTCUTS := [KEY_M,KEY_F,KEY_H,KEY_X,KEY_R,KEY_ENTER]
+const LETTERS := ["M","F","H","X","R","↵"]
+var box_start := Vector2.ZERO
+var boxing := false
+var focus := Vector2.ZERO
+var dragging := false
+var lock_camera := false
+var preview_key := []
+
+func say(message: String):
+	notice = message
+	timeout = 2.4
+
+func clear_orders_ui():
+	context = Rect2()
+	targeting = false
+	preview.clear()
+	preview_key.clear()
+	preview_text = ""
+	boxing = false
+	buttons.clear()
+
+func choose(people: Array, center := true):
+	clear_orders_ui()
+	route.clear()
+	dragging = false
+	build = ""
+	timeout = 0
+	results = false
+	details = false
+	territory = false
+	members = people.duplicate()
+	selected = members.front() if not members.is_empty() else null
+	lock_camera = not center and selected != null
+	if selected and center:
+		folded = false
+		if not filtered().has(selected):
+			profession = ""
+		var list := filtered()
+		var i := list.find(selected)
+		if i<roster_start or i>=roster_start+PAGE:
+			roster_start = mini(i,maxi(0,list.size()-PAGE))
+
+func toggle_member(p, additive: bool, center: bool):
+	var list := members.duplicate() if additive else []
+	if p in list:
+		list.erase(p)
+	else:
+		list.append(p)
+	choose(list,center)
+
+func use_group(number: int, save: bool):
+	if save and not members.is_empty():
+		world.store_group(number,members)
+		say("Группа %d сохранена   ·   Жителей %d" % [number,members.size()])
+		return
+	var list := world.recall_group(number)
+	if list.is_empty():
+		say("Выберите жителей и нажмите Ctrl + %d" % number)
+	else:
+		choose(list)
+
+func person_at(point: Vector2):
+	var best := INF
+	var hit
+	for p in world.residents:
+		var delta: Vector2 = field.to_local(point)-field.person_position(p)
+		if absf(delta.x)<=24 and delta.y>=-80 and delta.y<=8:
+			var score := (delta+Vector2(0,34)).length_squared()
+			if score<best:
+				hit = p
+				best = score
+	return hit
+
+func pick_map(additive: bool, double: bool):
+	var bounds := Rect2(box_start,pointer-box_start).abs()
+	boxing = false
+	var list := members.duplicate() if additive else []
+	var hit = person_at(pointer)
+	if bounds.size.length()>6 or (double and hit):
+		for p in world.residents:
+			var point: Vector2 = field.to_global(field.person_position(p)-Vector2(0,35))
+			if point.y<48 or point.y>=field_bottom() or point.x<0 or point.x>=SIZE.x:
+				continue
+			if (double and hit and p.profession.id==hit.profession.id) or bounds.has_point(point):
+				if p not in list:
+					list.append(p)
+		choose(list,false)
+		return true
+	if hit:
+		toggle_member(hit,additive,false)
+		return true
+	return false
+
+func open_menu():
+	var hit = person_at(pointer)
+	if hit and hit not in members:
+		choose([hit],false)
+	if not selected:
+		return
+	menu_target = cursor_cell()
+	var size := Vector2(273,310)
+	var pos := (pointer+Vector2(14,0)).clamp(Vector2(6,54),Vector2(1434,field_bottom()-6)-size)
+	context = Rect2(pos,size)
+	buttons.clear()
+
+func issue_order(action: String, cell := Vector2i.ZERO):
+	context = Rect2()
+	buttons.clear()
+	if action=="move" and not targeting:
+		targeting = true
+		timeout = 0
+		preview_key.clear()
+		return
+	if action=="detail":
+		clear_orders_ui()
+		details = true
+		return
+	var problem := world.issue(members,action,cell,sprint)
+	if problem!="":
+		say(problem)
+		return
+	clear_orders_ui()
+	say("%s    ·    Жителей %d    ·    Пробел — следующий ход" % [TITLES[ACTIONS.find(action)],members.size()])
+
+func refresh_preview():
+	if not selected or details or results:
+		return
+	var key := [targeting,cursor_cell() if targeting else null,world.turn,sprint,over_field() if targeting else false]
+	if key==preview_key:
+		return
+	preview_key = key
+	preview = {}
+	preview_text = ""
+	if targeting:
+		if over_field():
+			preview = world.March.plan(world,members,"move",cursor_cell())
+			if preview.is_empty():
+				preview_text = "Нет свободного пути"
+	else:
+		for p in members:
+			if p.order in world.March.TRAVEL:
+				var slot := world.March.path_for(world,p)
+				if not slot.is_empty():
+					preview[p] = slot
+	var longest := -1
+	var max_cost := 0
+	for p in preview:
+		var length: int = preview[p].path.size()
+		if length==0:
+			continue
+		var fast: bool = sprint if targeting else p.sprint
+		var cost: int = length*p.travel_cost(fast)
+		var duration: int = p.travel_turns(length,fast,not targeting and p.recovering)
+		if duration>longest or (duration==longest and cost>max_cost):
+			longest = duration
+			max_cost = cost
+			preview_text = p.first_name+"    "+travel_estimate(p,length,fast,duration)
+
+func _draw():
+	super()
+	if results or details or modal or arrival>=0 or world.residents.is_empty():
+		return
+	if boxing:
+		var rect := Rect2(box_start,pointer-box_start).abs()
+		draw_rect(rect,Color(ICE,0.12))
+		draw_rect(rect,ICE,false,1.5)
+	if selected:
+		var hint_text := "Ctrl + цифра   ·   Записать группу       Пробел   ·   Ждать       Tab   ·   К лорду"
+		if preview_text!="":
+			hint_text = preview_text+"       Пробел   ·   Ждать"
+		if targeting:
+			hint_text = "ЛКМ   ·   Цель      ПКМ   ·   Отмена      "+preview_text
+		if timeout>0:
+			hint_text = notice
+		var y := field_bottom()-41
+		draw_rect(Rect2(317,y,806,34),Color("061a32ed"))
+		label(Vector2(720,y+23),hint_text,16,GOLD if timeout>0 or targeting else PALE,true)
+	if context.has_area():
+		buttons.clear()
+		panel(context)
+		var heading := selected.full_name if members.size()==1 else "Жители   ·   "+str(members.size())
+		label(context.position+Vector2(136,34),heading,20,GOLD,true)
+		for i in ACTIONS.size():
+			action_button(i,Rect2(context.position+Vector2(12,46+i*42),Vector2(249,40)),true)
+
+func action_button(i: int, r: Rect2, menu: bool):
+	var action: String = ACTIONS[i]
+	var active := targeting if action=="move" else selected.order==action
+	button(action,r,"",active)
+	var origin := r.position+Vector2(0,r.size.y/2)
+	sprite(ICONS.get_frame_texture("default",i),origin+Vector2(23,17),35)
+	var title: String = TITLES[i]
+	if menu and action=="move" and world.free_cell(menu_target) and menu_target!=world.lord.cell:
+		title = "Идти сюда"
+	label(origin+Vector2(46,6),title,16,PALE)
+	label(origin+Vector2(r.size.x-15,6),LETTERS[i],15,GOLD,true)
+
+func worker_panel():
+	super()
+	for i in ACTIONS.size():
+		action_button(i,Rect2(862+(i%3)*189,673+int(i/3.0)*43,184,40),false)
+	button("pace",Rect2(862,762,184,35),"Бег   ·   Shift" if sprint else "Шаг   ·   Shift",sprint)
+	button("wait_group",Rect2(1051,762,184,35),"Ждать   ·   Пробел",false,not targeting)
+	button("lord_button",Rect2(1240,762,184,35),"К лорду   ·   Tab")
