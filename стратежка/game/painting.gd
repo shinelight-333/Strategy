@@ -57,6 +57,18 @@ func item_icon(id: String, p: Vector2, s: float):
 			draw_colored_polygon(PackedVector2Array([p+Vector2(-15,8)*s,p+Vector2(-9,-9)*s,p+Vector2(5,-12)*s,p+Vector2(15,9)*s,p+Vector2(-4,12)*s]),MUTED)
 			draw_line(p+Vector2(-9,-9)*s,p+Vector2(4,-11)*s,PALE,3*s,true)
 		"core": diamond(p,Vector2(11,17)*s,ICE,PALE,2)
+		"heart","magic":
+			var hue := Color("fb795f") if id=="heart" else Color("65d9ff")
+			diamond(p,Vector2(12,16)*s,hue,INK,2)
+			diamond(p-Vector2(2,3)*s,Vector2(6,9)*s,hue.lightened(0.65))
+		"hide","fang":
+			var path := PackedVector2Array()
+			var shape := [-14,-13,-4,-10,5,-10,15,-14,10,-3,14,12,4,9,0,15,-5,9,-14,12,-10,-3] if id=="hide" else [-8,-14,7,-11,6,0,-1,10,-12,16,-6,3]
+			for i in range(0,shape.size(),2):
+				path.append(p+Vector2(shape[i],shape[i+1])*s)
+			draw_colored_polygon(path,MUTED if id=="hide" else GOLD)
+			path.append(path[0])
+			draw_polyline(path,PALE,1.6,true)
 		_:
 			draw_rect(Rect2(p-Vector2(10,13)*s,Vector2(20,26)*s),GOLD)
 			for y in [-12,12]:

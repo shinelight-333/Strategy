@@ -169,7 +169,10 @@ func desk_command(id: String) -> bool:
 				"layer": ui[key] = 1-ui[key]
 				"toggle": pending_ui[key] = 1-pending_ui[key]
 				"up","down": scroll_options(key,-1 if id.begins_with("up") else 1)
-				"plus","minus": pending_ui[key] = clampi(pending_ui[key]+(5 if id.begins_with("plus") else -5),75,100)
+				"plus","minus":
+					if desk!="settings" or not pending_ui.has(key):
+						return false
+					pending_ui[key] = clampi(pending_ui[key]+(5 if id.begins_with("plus") else -5),75,100)
 				"bio":
 					for p in world.residents:
 						if p.uid==key.to_int():
@@ -212,7 +215,7 @@ func draw_atlas():
 	for key in option_ids("layers"):
 		var active: bool = ui[key]!=0
 		var rect := Rect2(1045,y,303,40)
-		button("layer_"+key,rect,"",active,key!="enemies")
+		button("layer_"+key,rect,"",active)
 		var pos := Vector2(1072,y+20)
 		match key:
 			"buildings": sprite(world.buildings.house.texture,pos+Vector2(0,14),31)
@@ -227,7 +230,7 @@ func draw_atlas():
 				for i in 5:
 					draw_circle(pos+Vector2(i-2,sin(i*1.3))*5,2.2,PALE)
 		label(Vector2(1100,y+26),ui_options[key].title,17,PALE if active else MUTED)
-		label(Vector2(1324,y+27),"✓" if active else "—" if key=="enemies" else "□",19,ICE if active else MUTED,true)
+		label(Vector2(1324,y+27),"✓" if active else "□",19,ICE if active else MUTED,true)
 		y += 45
 	button("survey",Rect2(1045,501,303,34),"Обзор из дома",territory,world.placed.has("house"))
 	button("to_lord",Rect2(1045,541,173,35),"К лорду   Tab")

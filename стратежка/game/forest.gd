@@ -3,9 +3,11 @@ extends "res://game/painting.gd"
 var world
 var rng := RandomNumberGenerator.new()
 var revision := -1
+var exploration := -1
 
 func _process(_delta):
-	if revision!=world.wood.revision:
+	if revision!=world.wood.revision or exploration!=world.scout.revision:
+		exploration = world.scout.revision
 		revision = world.wood.revision
 		queue_redraw()
 
@@ -40,11 +42,13 @@ func _draw():
 	draw_polyline(trail, Color("b18c5a60"), 24, true)
 	draw_polyline(trail, Color("e5c187bf"), 17, true)
 	stream()
+	world.scout.paint(self,Vector2.ZERO,1.0)
+	mist_edge()
 	var cells: Array = world.objects.keys()
 	cells.sort_custom(func(a,b): return a.x+a.y < b.x+b.y)
 	for cell in cells:
 		var kind: String = world.objects[cell]
-		if kind in ["~","B"]:
+		if not world.scout.known.has(cell) or kind in ["~","B"]:
 			continue
 		var p := iso(cell)
 		oval(p+Vector2(16,6), Vector2(38,11), Color("10394655"))
@@ -63,6 +67,23 @@ func _draw():
 		var dx := Vector2(rng.randf_range(12,75),0)
 		draw_polygon(PackedVector2Array([p,p+dx,p+shift+dx*3,p+shift]),
 			PackedColorArray([Color("fff59e48"), Color("fff59e3a"),Color("fff59e00"),Color("fff59e00")]))
+
+func mist_edge():
+	# Мягкая кромка закрывает ступени сетки, не раскрывая рельеф.
+	var fog := RandomNumberGenerator.new()
+	fog.seed = 7134
+	for strip in world.scout.mist:
+		for x in range(strip.position.x,strip.end.x):
+			var cell := Vector2i(x,strip.position.y)
+			var pos := iso(cell)
+			if fog.randf()<0.07:
+				oval(pos,Vector2(49,15),Color("42779617"))
+				oval(pos+Vector2(40,2),Vector2(32,9),Color("42779615"))
+			for direction in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+				if world.scout.known.has(cell+direction):
+					var edge := pos+iso(direction)*0.35
+					for i in 3:
+						oval(edge+Vector2(fog.randf_range(-10,10),0),Vector2(40-i*7,20-i*4),Color("16334c50"))
 
 func stream():
 	var route := PackedVector2Array()

@@ -23,7 +23,7 @@ func attach(owner_game, compact: bool):
 
 func layout():
 	if small:
-		area.visible = not (game.modal or game.bag_open or game.zone_open or game.overlay!="")
+		area.visible = not (game.modal or game.bag_open or game.zone_open or game.overlay!="" or w.lord.hp<=0)
 		var s: float = game.ui_scale("mini")
 		area.position = Vector2(7*s,810-143*s)
 		area.size = Vector2(262,136)
@@ -86,6 +86,7 @@ func _draw():
 	var bridge := point(Vector2i(w.bank(3),3))
 	draw_line(bridge-TILE*factor,bridge+TILE*factor*2,Color("96552d"),maxf(3,38*factor),true)
 	draw_line(bridge-TILE*factor,bridge+TILE*factor*2,Color("edb25e"),maxf(2,26*factor),true)
+	w.scout.paint(self,mid,factor)
 	if ui.resources:
 		terrain()
 	if ui.areas:
@@ -123,6 +124,12 @@ func _draw():
 				sprite(w.buildings[id].texture,pos+Vector2(0,5),clampf(125*factor,35,87))
 		for cell in w.logistics.yards:
 			diamond(point(cell),Vector2(4,3) if small else Vector2(10,6),Color("be7632"),GOLD)
+	if ui.enemies and (w.battle.seen or w.battle.body_until>0):
+		var marker := point(w.battle.wolf.cell)
+		var hue := Color("ff6655") if w.battle.seen else GOLD
+		diamond(marker,Vector2(5,4) if small else Vector2(11,10),hue,INK,2)
+		if not small:
+			label(marker+Vector2(0,5),"!" if w.battle.seen else "×",16,INK,true)
 	if ui.residents and game.arrival<0:
 		for p in w.residents:
 			var pos := point(p.cell)
@@ -150,7 +157,7 @@ func terrain():
 	var size := clampf(30*factor,7,18)
 	for cell in w.objects:
 		var id: String = w.objects[cell]
-		if id=="~":
+		if id=="~" or not w.scout.known.has(cell):
 			continue
 		var p := point(cell)
 		if not Rect2(-35,-35,area.size.x+70,area.size.y+70).has_point(p):
@@ -182,6 +189,8 @@ func terrain():
 			draw_circle(p,4,Color("8b5132"))
 	for pile in [w.food.ground,w.wood.ground,w.inventory.ground]:
 		for cell in pile:
+			if not w.scout.known.has(cell):
+				continue
 			if small:
 				diamond(point(cell),Vector2(3,3),GOLD)
 			else:

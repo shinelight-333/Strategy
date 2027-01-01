@@ -46,7 +46,7 @@ func make_zone(center: Vector2i, outside: bool) -> Dictionary:
 	return {"center":center,"radius":rules.work_radius,"outside":outside}
 
 func inside(w, zone: Dictionary, cell: Vector2i) -> bool:
-	if not w.MAP.has_point(cell) or (not zone.outside and not w.plot.has_point(cell)):
+	if not w.scout.known.has(cell) or (not zone.outside and not w.plot.has_point(cell)):
 		return false
 	if zone.get("bounds",Rect2i()).has_area():
 		return zone.bounds.has_point(cell)
@@ -61,6 +61,8 @@ func full(logs: bool) -> bool:
 	return wood.stock>=rules.wood_capacity if logs else stock>=rules.house_capacity
 
 func issue(w, members: Array, action: String, target: Vector2i, fast: bool, outside: bool, copying := false, settings := {}) -> String:
+	if not w.scout.known.has(target):
+		return "Сначала разведайте местность"
 	if full(action in wood.JOBS) and not w.logistics.has_room(w):
 		return "Дом заполнен"
 	if not outside and (not w.plot.has_point(target) or members.any(func(p): return not w.plot.has_point(p.cell))):

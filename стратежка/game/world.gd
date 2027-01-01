@@ -29,6 +29,11 @@ var dome_end := -1
 var paths := AStarGrid2D.new()
 var lord_active := false
 var groups := {}
+var summoned := false
+var scout := preload("res://game/scouting.gd").new()
+var battle := preload("res://game/battle.gd").new()
+signal danger
+signal resident_lost(person)
 signal resident_moved(person, origin, destination)
 
 func table(name: String) -> Dictionary:
@@ -108,6 +113,9 @@ func _init():
 
 	food.setup(rules,objects)
 	wood.populate(self)
+	scout.setup(self)
+	battle.setup(self)
+	scout.reveal(self,lord)
 
 func bank(y: int) -> int:
 	return 16 + roundi(2 * sin(y * 0.27))
@@ -115,10 +123,27 @@ func bank(y: int) -> int:
 func free_cell(p: Vector2i) -> bool:
 	return MAP.has_point(p) and not paths.is_point_solid(p)
 
+# Если прямой путь выходит в туман, ищем обход по открытой части карты.
+func known_path(origin: Vector2i, target: Vector2i) -> Array[Vector2i]:
+	if not scout.known.has(target):
+		return []
+	var path := paths.get_id_path(origin,target)
+	if path.any(func(p): return not scout.known.has(p)):
+		var local := AStarGrid2D.new()
+		local.region = MAP
+		local.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+		local.update()
+		local.fill_solid_region(MAP)
+		for p in scout.known:
+			if free_cell(p):
+				local.set_point_solid(p,false)
+		path = local.get_id_path(origin,target)
+	return path
+
 func route(target: Vector2i) -> Array[Vector2i]:
 	if not free_cell(target):
 		return []
-	var result := paths.get_id_path(lord.cell, target)
+	var result := known_path(lord.cell,target)
 	result.pop_front()
 	return result
 
@@ -128,6 +153,8 @@ func footprint(id: String, p: Vector2i) -> Rect2i:
 func placement_error(id: String, p: Vector2i) -> String:
 	if placed.has(id):
 		return "Свиток уже использован"
+	if id=="dome" and battle.wolf.hp>0 and plot.has_point(battle.wolf.cell):
+		return "Выведите волка за пределы владения"
 	var area := footprint(id, p)
 	if not plot.encloses(area):
 		return "Выберите место внутри границ участка"
@@ -156,7 +183,7 @@ func place(id: String, p: Vector2i) -> String:
 	return ""
 
 func summon_error() -> String:
-	if not residents.is_empty():
+	if summoned:
 		return "Первый призыв уже состоялся"
 	for id in ["house","portal","dome"]:
 		if not placed.has(id):
@@ -248,6 +275,9 @@ func summon() -> String:
 				break
 		residents.append(person)
 		paths.set_point_solid(person.cell)
+	summoned = true
+	for p in residents:
+		scout.reveal(self,p)
 	food.log_event(self,"Прибыло фермеров  ·  %d" % count,"Жители")
 	return ""
 
@@ -299,7 +329,8 @@ func take_axe() -> String:
 		return "Нет доступного топора"
 	if inventory.free_space(self)<inventory.catalog.axe.litres:
 		return inventory.overflow(self,0)
-	open_action(rules.pickup_ap)
+	if not open_action(rules.pickup_ap):
+		return interruption()
 	if not wood.equip(self,lord):
 		return "Топоры закончились"
 	food.spend(lord,rules.pickup_ap)
@@ -312,6 +343,8 @@ func can_work(action: String, cell: Vector2i) -> bool:
 	return wood.trees.has(cell) and (wood.trees[cell].stage=="root")==(action=="root")
 
 func start_work(action: String, cell: Vector2i) -> String:
+	if battle.seen and battle.near(self,lord):
+		return "Рядом волк  ·  работа опасна"
 	if action not in ["gather","chop","root"] or not can_work(action,cell):
 		return "Работа уже закончена"
 	if March.distance(lord.cell,cell)>1:
@@ -339,7 +372,9 @@ func work_step() -> String:
 	if not berries and (lord.axe<=0 or lord.energy<rules.cut_energy):
 		end_work()
 		return "Нужен новый топор" if lord.axe<=0 else "Не хватает сил  ·  Пробел для отдыха"
-	open_action(rules.gather_ap if berries else rules.cut_ap)
+	var action: String = work.action
+	if not open_action(rules.gather_ap if berries else rules.cut_ap) or work.is_empty():
+		return interruption()
 	# Житель с большей инициативой мог закончить объект в этом круге.
 	if can_work(work.action,cell):
 		var success := food.gather(self,lord,cell) if berries else wood.strike(self,lord,cell)
@@ -347,12 +382,16 @@ func work_step() -> String:
 			end_work()
 			return "Все места заняты"
 		close_action()
-	if not can_work(work.action,cell):
+	if not can_work(action,cell):
 		end_work()
 		return "Работа завершена  ·  добыча на земле"
 	return ""
 
-func ready_to_act(p: Resident) -> bool:
+func ready_to_act(p: Actor) -> bool:
+	if p==battle.wolf:
+		return battle.can_act(self)
+	if p.hp<=0:
+		return false
 	return food.can_act(p) if food.working(p) else March.moving(p)
 
 func carried(logs := false) -> int:
@@ -373,10 +412,17 @@ func precedes(a: Actor, b: Actor) -> bool:
 # участники этого круга уже походили, медленные ещё ждут.
 func play_part(before_lord: bool) -> bool:
 	var moved := false
-	var ordered := residents.duplicate()
+	var ordered: Array = [battle.wolf]+residents
 	ordered.sort_custom(precedes)
 	for person in ordered:
+		if lord.hp<=0:
+			break
 		if precedes(person,lord)==before_lord and ready_to_act(person):
+			if person==battle.wolf:
+				moved = battle.act(self) or moved
+				continue
+			if person.order=="home" and battle.near(self,person):
+				battle.drop_cargo(self,person)
 			var changed := food.act(self,person) if food.working(person) else March.act(self,person)
 			if changed:
 				moved = true
@@ -386,11 +432,14 @@ func begin_next_round():
 	wood.begin_round()
 	var number := lord.round_number+1
 	lord.begin_round(number)
-	for p in residents:
+	for p in [battle.wolf]+residents:
 		p.begin_round(number)
 	lord_active = false
 
-func finish_turn():
+func finish_turn(sleeping := false):
+	if lord.hp<=0:
+		return
+	var alerts := battle.alerts
 	# Пробел отдаёт остаток хода остальным участникам. После полного
 	# круга без движения повторять поиск заблокированных путей незачем.
 	var partial := lord_active
@@ -398,19 +447,32 @@ func finish_turn():
 		var moved := false
 		if not lord_active:
 			moved = play_part(true)
+			if lord.hp<=0:
+				return
+			if lord.round_ap>=rules.run_ap:
+				battle.enter_lord_queue()
+				if battle.alerts!=alerts:
+					lord_active = true
+					return
 		moved = play_part(false) or moved
+		if lord.hp<=0:
+			return
 		if not partial and not moved:
 			break
-		if not residents.any(ready_to_act):
+		if not battle.can_act(self) and not residents.any(ready_to_act) and battle.alerts==alerts:
 			break
 		begin_next_round()
 		partial = false
-	for actor in [lord]+residents:
+	if sleeping and alerts==battle.alerts and not battle.seen:
+		lord.change_health(rules.sleep_heal)
+		lord.energy = mini(lord.max_energy,lord.energy+roundi(lord.recovery_amount(0)*(rules.sleep_recovery-1)))
+	for actor in [lord,battle.wolf]+residents:
 		if actor.hp>0:
 			actor.recover()
 			actor.begin_turn()
 	lord_active = false
 	turn += 1
+	battle.end_turn(self)
 	logistics.tick(self)
 	wood.begin_round()
 	wood.grow(self)
@@ -429,22 +491,32 @@ func step(target: Vector2i, running: bool) -> String:
 	var cost := lord.travel_cost(running)
 	if cost > mini(lord.budget(),rules.round_limit):
 		return "Шаг дороже доступного лимита ОД"
-	open_action(cost)
+	if not open_action(cost):
+		return interruption()
 	if not free_cell(target):
 		return "Клетку уже заняли"
 	lord.move_to(target, running)
+	scout.reveal(self,lord)
 	close_action()
 	return ""
 
-func open_action(cost: int):
+func interruption() -> String:
+	return "Лорд погиб" if lord.hp<=0 else "Замечена угроза  ·  действие прервано"
+
+func open_action(cost: int) -> bool:
+	if lord.hp<=0 or cost>mini(lord.budget(),rules.round_limit):
+		return false
+	var alerts := battle.alerts
 	if lord.ap < cost:
 		finish_turn()
 	elif lord.round_ap < cost:
 		play_part(false)
 		begin_next_round()
-	if not lord_active:
+	if not lord_active and lord.hp>0:
 		play_part(true)
+		battle.enter_lord_queue()
 		lord_active = true
+	return lord.hp>0 and alerts==battle.alerts and lord.round_ap>=cost
 
 func close_action():
 	if lord.ap < mini(rules.run_ap, rules.walk_ap):

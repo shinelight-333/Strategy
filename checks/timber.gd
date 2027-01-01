@@ -222,7 +222,7 @@ func group_work():
 	setup()
 	var outer: Vector2i
 	for cell in wood.trees:
-		if not w.plot.has_point(cell) and cell.length()<20:
+		if w.scout.known.has(cell) and not w.plot.has_point(cell) and cell.length()<20:
 			outer = cell
 			break
 	check(w.issue([p],"chop",outer)!="" and w.issue([p],"chop",outer,false,true)=="","Разрешение для рубки за границей")

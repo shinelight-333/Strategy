@@ -14,7 +14,7 @@ func _draw():
 		return
 	if zone_open:
 		return
-	if not world.residents.is_empty():
+	if not world.residents.is_empty() or world.battle.seen or world.battle.wolf.hp==0:
 		start_panel("journal",Vector2(0,field_bottom()))
 		draw_journal()
 		end_panel()

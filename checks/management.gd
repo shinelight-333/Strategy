@@ -135,8 +135,6 @@ func scenario():
 	await views("08-map","layer_routes")
 	check(game.map_paths.size()>0 and game.desk=="map","Пути на карте")
 	for layer in game.option_ids("layers"):
-		if layer=="enemies":
-			continue
 		await click("layer_"+layer)
 		check(game.ui[layer]==0,layer)
 		await click("layer_"+layer)

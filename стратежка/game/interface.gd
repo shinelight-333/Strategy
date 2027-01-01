@@ -103,20 +103,30 @@ func cursor_cell() -> Vector2i:
 func resource_at() -> Vector2i:
 	var local: Vector2 = field.to_local(pointer)
 	var cell := cursor_cell()
+	if not world.scout.known.has(cell):
+		return world.MAP.end
 	for pile in world.wood.ground:
+		if not world.scout.known.has(pile):
+			continue
 		if (local-field.pile_position(pile)).length()<=21:
 			return pile
 	for pile in world.food.ground:
+		if not world.scout.known.has(pile):
+			continue
 		if (local-iso(pile)-Vector2(23,-1)).length()<=18:
 			return pile
 	if world.food.ripe.has(cell) or world.food.ground.has(cell) or world.wood.trees.has(cell) or world.wood.ground.has(cell):
 		return cell
 	for bush in world.food.ripe:
+		if not world.scout.known.has(bush):
+			continue
 		var offset := local-iso(bush)
 		if absf(offset.x)<=28 and offset.y>=-33 and offset.y<=7:
 			return bush
 	var best := INF
 	for tree in world.wood.trees:
+		if not world.scout.known.has(tree):
+			continue
 		var offset := local-iso(tree)
 		if absf(offset.x)>31 or offset.y>7 or offset.y< -124:
 			continue
@@ -223,7 +233,7 @@ func lord_panel():
 
 func lord_actions():
 	for i in world.buildings.size():
-		if not world.residents.is_empty():
+		if world.summoned:
 			break
 		var id: String = world.buildings.keys()[i]
 		var item: Dictionary = world.buildings[id]
@@ -339,6 +349,14 @@ func hint():
 				line = world.summon_error()
 				if line == "":
 					line = "Первый призыв   ·   %d фермеров   ·   Без расхода хода" % world.summon_count()
+	if world.battle.seen and build=="" and not territory:
+		line = "ЛКМ по волку   ·   Удар       WASD   ·   Шаг       Пробел   ·   Ждать"
+		if world.battle.last_hit!="":
+			line = world.battle.last_hit+"      ·      ЛКМ  Удар      WASD  Шаг      Пробел  Ждать"
+	elif world.battle.body_until>0:
+		line = "Подойдите к телу и извлеките трофеи   ·   Осталось %d мин" % (world.battle.body_until-world.elapsed())
+	elif not world.residents.is_empty() and world.battle.wolf.hp>0 and route.is_empty() and world.work.is_empty() and not territory:
+		line = "Следы ведут на северо-запад   ·   A  К лесу     R  Сон     N  Карта"
 	if timeout > 0:
 		line = notice
 	var y := field_bottom()-49

@@ -1,6 +1,6 @@
 extends "res://game/supplies_ui.gd"
 
-const CATEGORIES := ["Поселение","Жители","Приказы","Добыча","Доставка","Проблемы","Потери","Инструменты","Инвентарь"]
+const CATEGORIES := ["Поселение","Жители","Приказы","Добыча","Доставка","Проблемы","Потери","Инструменты","Инвентарь","Бой"]
 const ROWS := 8
 var page := 0
 var original_name := ""
@@ -403,7 +403,7 @@ func history_panel():
 	button("all_events",Rect2(153,177,260,43),"✓    Все события" if disabled_categories.is_empty() else "Все события",disabled_categories.is_empty())
 	for i in CATEGORIES.size():
 		var on: bool = CATEGORIES[i] not in disabled_categories
-		var y := 234+i*51
+		var y := 228+i*46
 		button("filter_"+str(i),Rect2(153,y,260,44),"",on)
 		label(Vector2(173,y+29),"✓" if on else "□",19,ICE)
 		label(Vector2(211,y+29),CATEGORIES[i],18,PALE if on else MUTED)

@@ -13,7 +13,7 @@ static func route(w, p: Resident, goal: Vector2i, local_only := false) -> Array[
 	var grid: AStarGrid2D = w.paths
 	grid.set_point_solid(p.cell,false)
 	grid.set_point_solid(w.lord.cell)
-	var path := grid.get_id_path(p.cell,goal)
+	var path: Array[Vector2i] = w.known_path(p.cell,goal)
 	# Если кратчайший путь выходит за границу, ищем обход внутри владения.
 	if local_only and path.any(func(cell): return not w.plot.has_point(cell)):
 		var local := AStarGrid2D.new()
@@ -102,7 +102,7 @@ static func plan(w, members: Array, action: String, target: Vector2i) -> Diction
 		anchor = w.placed.house
 	elif action in ["follow","meet"]:
 		anchor = w.lord.cell
-	if action == "move" and (not w.free_cell(anchor) or anchor==w.lord.cell):
+	if action == "move" and (not w.scout.known.has(anchor) or not w.free_cell(anchor) or anchor==w.lord.cell):
 		return {}
 	var taken := {}
 	var slots := {}
@@ -129,6 +129,8 @@ static func issue(w, members: Array, action: String, target: Vector2i, running: 
 			return "Житель недоступен"
 		if p.cell.distance_squared_to(w.lord.cell)>w.rules.horn_range*w.rules.horn_range:
 			return "%s не слышит рог. Подведите лорда ближе" % p.first_name
+	if action=="move" and not w.scout.known.has(target):
+		return "Сначала разведайте местность"
 	if action in w.food.WORK:
 		return w.food.issue(w,members,action,target,running,outside,false,settings)
 	var slots := {}
@@ -159,6 +161,9 @@ static func take_step(w, p: Resident, next: Vector2i) -> bool:
 	w.paths.set_point_solid(p.cell,false)
 	p.move_to(next,p.sprint)
 	w.paths.set_point_solid(p.cell)
+	w.scout.reveal(w,p)
+	if p.order=="home" and w.battle.near(w,p):
+		w.battle.drop_cargo(w,p)
 	w.resident_moved.emit(p,origin,next)
 	return true
 

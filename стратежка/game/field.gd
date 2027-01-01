@@ -107,6 +107,8 @@ func draw_supplies():
 				draw_zone(zone)
 	var offsets := [Vector2(-16,-11),Vector2(-5,-19),Vector2(9,-24),Vector2(18,-12),Vector2(2,-6)]
 	for cell in food.ripe:
+		if not world.scout.known.has(cell):
+			continue
 		var pos := iso(cell)
 		if not Rect2(-90,-90,1620,1000).has_point(to_global(pos)):
 			continue
@@ -126,6 +128,8 @@ func draw_supplies():
 			draw_circle(dot,5,Color("ef3432"),true,-1,true)
 			draw_circle(dot-Vector2(1,2),1.8,Color("ff9866"))
 	for cell in food.ground:
+		if not world.scout.known.has(cell):
+			continue
 		var pos := iso(cell)+Vector2(24,12)
 		supply_icon(0,pos,35)
 		label(pos+Vector2(19,1),str(food.ground[cell]),16,GOLD,true,true)
@@ -133,6 +137,8 @@ func draw_supplies():
 
 func draw_timber(hover: Vector2i):
 	for cell in world.wood.trees:
+		if not world.scout.known.has(cell):
+			continue
 		var pos := iso(cell)
 		if not Rect2(-90,-90,1620,1000).has_point(to_global(pos)):
 			continue
@@ -179,10 +185,14 @@ func pile_position(cell: Vector2i) -> Vector2:
 
 func draw_piles():
 	for cell in world.inventory.ground:
+		if not world.scout.known.has(cell):
+			continue
 		var at := pile_position(cell)+Vector2(0,-17)
 		diamond(at,Vector2(21,17),INK,GOLD)
 		item_icon(world.inventory.ground[cell][0].id,at,0.8)
 	for cell in world.wood.ground:
+		if not world.scout.known.has(cell):
+			continue
 		var pos := pile_position(cell)
 		wood_icon(pos,1.5)
 		label(pos+Vector2(24,10),str(world.wood.ground[cell]),16,GOLD,true,true)
@@ -216,7 +226,7 @@ func _draw():
 				if world.inventory.drop_error(world,cell,game.basket)=="":
 					diamond(iso(cell),TILE,Color("53f7fc88") if cell==focus else Color("28d4ff33"),ICE,2)
 	if game.over_field() and not game.modal and not game.zone_open and (not game.inspecting() or game.targeting):
-		if build == "" and world.MAP.has_point(focus):
+		if build == "" and world.scout.known.has(focus):
 			diamond(iso(focus),TILE,Color("e9ffef2d"),PALE if world.free_cell(focus) else Color.SALMON,1.5)
 		elif build != "":
 			var good: bool = world.placement_error(build,focus).is_empty()
@@ -265,8 +275,44 @@ func _draw():
 	if game.selected:
 		draw_resident(game.selected)
 	draw_piles()
+	draw_encounter()
 	if game.arrival<0 and (not game.results or game.details):
 		draw_names(people)
+
+const WOLF_ART = preload("res://art/wolf.tres")
+
+# Разводим силуэты в ближнем бою. Подсветка остаётся на точной клетке.
+func wolf_position() -> Vector2:
+	var pos := iso(world.battle.wolf.cell)
+	var delta := pos-hero_pos
+	if absf(delta.x)<78 and absf(delta.y)<60:
+		pos.x = hero_pos.x+(-78 if delta.x<=0 else 78)
+	return pos
+
+func draw_encounter():
+	var fight = world.battle
+	var wolf = fight.wolf
+	if fight.seen or fight.body_until>0:
+		var pos := wolf_position()
+		var side := 1 if hero_pos.x>=pos.x else -1
+		var tint := Color("ff715c") if fight.seen else GOLD
+		oval(pos,Vector2(39,12),Color("142530ae"))
+		var anchor := iso(wolf.cell)
+		if anchor!=pos:
+			draw_line(pos,anchor,tint,2,true)
+		diamond(anchor,TILE,Color(tint,0.24),tint,2)
+		WOLF_ART.figure(self,pos,side,not fight.seen,clock)
+		var head := pos+Vector2(-side*12,-71 if fight.seen else -45)
+		if fight.seen and game.ui.hp:
+			draw_rect(Rect2(head-Vector2(34,5),Vector2(68,10)),INK)
+			draw_rect(Rect2(head-Vector2(32,3),Vector2(64.0*wolf.hp/wolf.max_hp,6)),tint)
+		if game.ui.danger or not fight.seen:
+			label(head-Vector2(0,13),"Волк" if fight.seen else "Трофеи",17,tint,true,true)
+	if game.rolling:
+		for dir in [Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]:
+			var cell: Vector2i = world.lord.cell+dir
+			if world.free_cell(cell):
+				diamond(iso(cell),TILE,Color(ICE,0.48),ICE,2)
 
 func portal_light(p: Vector2):
 	var flash := exp(-game.arrival*3.0)+0.23
@@ -338,6 +384,8 @@ func status_lines(p) -> Array:
 		name_text += "  №"+group
 	if name_text!="":
 		rows.append(name_text)
+	if ui.danger and world.battle.near(world,p):
+		rows.append("Опасность!")
 	if ui.job:
 		rows.append(p.profession.title)
 	if ui.action and p.order!="":

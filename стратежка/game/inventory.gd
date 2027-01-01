@@ -164,7 +164,8 @@ func equip(w, uid: int) -> String:
 	var previous := equipped(slot)
 	if free_space(w)-previous.get("extra_space",0)+(0 if remove else item.get("extra_space",0))<0:
 		return "Недостаточно места для смены экипировки"
-	w.open_action(w.rules.equip_ap)
+	if not w.open_action(w.rules.equip_ap):
+		return w.interruption()
 	if remove:
 		worn.erase(slot)
 	else:
@@ -217,7 +218,8 @@ func collect(w, choice := {}, amount := 1) -> String:
 		return "В радиусе подбора нет предметов"
 	if not entries.any(func(e): return fits(w,e)>0):
 		return overflow(w,0)
-	w.open_action(w.rules.pickup_ap)
+	if not w.open_action(w.rules.pickup_ap):
+		return w.interruption()
 	var taken := 0
 	var left := false
 	# Быстрый работник мог подобрать груз или обработать ствол в своей очереди.
@@ -291,7 +293,8 @@ func drop(w, cell: Vector2i, basket: Dictionary) -> String:
 	var error := drop_error(w,cell,basket)
 	if error!="":
 		return error
-	w.open_action(w.rules.unload_ap)
+	if not w.open_action(w.rules.unload_ap):
+		return w.interruption()
 	error = drop_error(w,cell,basket)
 	if error!="":
 		return error
@@ -354,7 +357,8 @@ func exchange(w, item: Dictionary, amount: int, withdraw: bool) -> String:
 		return "Нужны дом и лорд внутри владения"
 	if amount<1 or exchange_limit(w,item,withdraw)==0:
 		return "Нет места или предмет недоступен"
-	w.open_action(w.rules.exchange_ap)
+	if not w.open_action(w.rules.exchange_ap):
+		return w.interruption()
 	var n := mini(amount,exchange_limit(w,item,withdraw))
 	if n==0:
 		return "Остаток в доме изменился"
@@ -409,7 +413,8 @@ func give(w, uid: int, amount: int, p) -> String:
 	var error := give_error(w,item,amount,p)
 	if error!="":
 		return error
-	w.open_action(w.rules.handoff_ap)
+	if not w.open_action(w.rules.handoff_ap):
+		return w.interruption()
 	error = give_error(w,item,amount,p)
 	if error!="":
 		return error

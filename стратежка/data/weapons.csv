@@ -1,0 +1,4 @@
+id,power,guard,critical
+unarmed,0,0,0
+knife,8,60,4
+axe,12,75,1

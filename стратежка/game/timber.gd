@@ -170,6 +170,8 @@ func grow(w):
 			var target: Vector2i = parent+dir*2
 			if not w.free_cell(target) or target==w.lord.cell or ground.has(target) or w.food.ground.has(target) or w.logistics.yards.has(target) or w.inventory.ground.has(target):
 				continue
+			if w.battle.body_until>0 and w.battle.wolf.cell==target:
+				continue
 			if target.x in [w.bank(target.y),w.bank(target.y)+1]:
 				continue
 			plant(w,target,w.objects[parent],1)

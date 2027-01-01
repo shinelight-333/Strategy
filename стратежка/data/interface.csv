@@ -21,10 +21,11 @@ free,marks,Без работы,0
 tool,marks,Нет инструмента,1
 load,marks,Перегруз,1
 group,marks,Номер группы,1
+danger,marks,Опасность,1
 buildings,layers,Постройки,1
 residents,layers,Жители,1
 resources,layers,Ресурсы,1
-enemies,layers,Противники,0
+enemies,layers,Противники,1
 border,layers,Границы,1
 areas,layers,Рабочие зоны,1
 routes,layers,Маршруты,1

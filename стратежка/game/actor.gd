@@ -51,6 +51,20 @@ func prepare(gift: Dictionary = {}):
 	energy = max_energy
 	begin_turn()
 
+func change_health(delta: int) -> int:
+	if hp<=0:
+		return 0
+	var before := hp
+	hp = clampi(hp+delta,0,max_hp)
+	return hp-before
+
+func exert(cost: int, drain: int):
+	assert(cost<=mini(ap,round_ap))
+	ap -= cost
+	round_ap -= cost
+	energy = maxi(0,energy-drain)
+	activity = maxi(activity,2 if drain>0 else 1)
+
 func initiative() -> int:
 	return stats[1]*rules.initiative_agility + stats[4]*rules.initiative_perception
 
@@ -138,10 +152,7 @@ func travel_turns(steps: int, fast: bool, resting := false) -> int:
 func move_to(target: Vector2i, running: bool):
 	var cost := travel_cost(running)
 	assert(cost <= round_ap and cost <= ap)
-	ap -= cost
-	round_ap -= cost
 	var drain := step_energy(running,energy)
 	assert(energy>=drain)
-	energy -= drain
-	activity = maxi(activity, 2 if drain>0 else 1)
+	exert(cost,drain)
 	cell = target

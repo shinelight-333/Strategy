@@ -1,4 +1,4 @@
-extends "res://game/management.gd"
+extends "res://game/sortie_ui.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
@@ -11,6 +11,8 @@ func _ready():
 	field.game = self
 	field.world = world
 	world.resident_moved.connect(field.track_step)
+	world.danger.connect(danger_alert)
+	world.resident_lost.connect(lost_person)
 	field.z_index = -1
 	field.position = CENTER
 	var forest := Forest.new()
@@ -22,6 +24,14 @@ func _ready():
 
 func _process(delta: float):
 	pointer = get_local_mouse_position()
+	threat_banner = maxf(0,threat_banner-delta)
+	if world.lord.hp<=0:
+		small_map.area.hide()
+		big_map.area.hide()
+		queue_redraw()
+		return
+	if rolling and not fight.seen:
+		rolling = false
 	if object_selected and object_action()=="":
 		object_selected = false
 	timeout = maxf(0,timeout-delta)
@@ -39,7 +49,7 @@ func _process(delta: float):
 		else:
 			var next: Vector2i = route.pop_front()
 			walk(next)
-			if not world.free_cell(next):
+			if not fight.seen and not world.free_cell(next) and threat_banner<=0:
 				route = world.route(goal)
 	if auto_goal!="" and route.is_empty() and not inspecting():
 		finish_approach()
@@ -103,6 +113,23 @@ func inspecting() -> bool:
 	return arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!=""
 
 func _input(event):
+	if world.lord.hp<=0:
+		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ENTER) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and buttons.get("restart",Rect2()).has_point(event.position)):
+			get_tree().reload_current_scene()
+		return
+	if rolling:
+		if event is InputEventMouseButton and event.pressed:
+			pointer = event.position
+			if event.button_index==MOUSE_BUTTON_LEFT and over_field():
+				fight_command("roll",cursor_cell())
+			elif event.button_index==MOUSE_BUTTON_RIGHT:
+				cancel()
+		elif event is InputEventKey and event.pressed and not event.echo:
+			if event.physical_keycode==KEY_ESCAPE:
+				cancel()
+			elif event.physical_keycode in KEYS:
+				fight_command("roll",world.lord.cell+KEYS[event.physical_keycode])
+		return
 	if arrival >= 0:
 		return
 	if desk_input(event) or bag_input(event) or work_input(event):
@@ -143,6 +170,13 @@ func _input(event):
 					command(id)
 					return
 		if zone_open:
+			return
+		if not modal and not inspecting() and build=="" and over_field() and encounter_at(pointer) and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			if event.button_index==MOUSE_BUTTON_RIGHT:
+				cancel()
+				say("Выберите действие на панели" if fight.seen or near_body() else "Подойдите к телу")
+			else:
+				fight_command("attack" if fight.seen else "extract")
 			return
 		if modal:
 			return
@@ -234,7 +268,7 @@ func _input(event):
 						scroll_people(-1 if code==KEY_LEFT else 1)
 			return
 		if KEYS.has(code) and not territory:
-			if not event.echo or cooldown <= 0:
+			if not event.echo or (cooldown <= 0 and not fight.seen and threat_banner<=0):
 				cancel()
 				walk(world.lord.cell+KEYS[code])
 			return
@@ -245,6 +279,7 @@ func _input(event):
 			KEY_G: command("grid")
 			KEY_SHIFT: command("run")
 			KEY_SPACE: command("wait")
+			KEY_R: fight_command("sleep")
 			KEY_TAB: command("view")
 			KEY_1,KEY_2,KEY_3:
 				var id: String = world.buildings.keys()[code-KEY_1]
@@ -397,6 +432,7 @@ func finish_approach():
 		buttons.clear()
 
 func cancel():
+	rolling = false
 	object_selected = false
 	auto_goal = ""
 	world.end_work()
@@ -405,6 +441,9 @@ func cancel():
 	timeout = 0
 
 func command(id: String):
+	if id in ["attack","strong","block","aim","extract"]:
+		fight_command(id)
+		return
 	if id.begins_with("resource_") or id=="return_object":
 		object_command(id.trim_prefix("resource_"))
 		return
@@ -467,6 +506,9 @@ func command(id: String):
 
 func select_or_walk():
 	var cell := cursor_cell()
+	if build=="" and not world.scout.known.has(cell):
+		say("Неизведанная земля  ·  подойдите ближе")
+		return
 	if build=="" and (world.wood.trees.has(cell) or world.food.ripe.has(cell)):
 		cancel()
 		menu_target = cell
@@ -503,6 +545,9 @@ func select_cell(cell: Vector2i):
 			return
 	if territory:
 		return
+	if fight.seen and world.lord.cell.distance_squared_to(fight.wolf.cell)<=world.rules.lord_sight**2:
+		walk(cell)
+		return
 	route = world.route(cell)
 	if route.is_empty() and cell != world.lord.cell:
 		say("Сюда нельзя пройти")
@@ -516,6 +561,8 @@ func developer_action(code: int):
 			say(world.lord.talent.title)
 		KEY_F3:
 			for i in int(60.0/world.rules.minutes_per_turn):
+				if fight.seen:
+					break
 				world.finish_turn()
 		KEY_F4:
 			first_summon(true)
@@ -533,3 +580,4 @@ func developer_action(code: int):
 		KEY_T:
 			if world.free_cell(cursor_cell()):
 				world.lord.cell = cursor_cell()
+				world.scout.reveal(world,world.lord)
