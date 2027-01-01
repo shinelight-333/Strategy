@@ -103,8 +103,10 @@ func open(target: String):
 		game.map_drag = false
 	queue_redraw()
 
-func new_party():
+func new_party(bonus := 0):
 	var next = Meadow.instantiate()
+	next.world.realms.s.mode = difficulty
+	next.world.supplies.gold += bonus
 	next.world.front.generate(next.world,world_key if world_key!="" else str(randi()))
 	editing_key = false
 	world_key = ""
@@ -151,6 +153,7 @@ func load_slot(i: int) -> bool:
 		inform("Не удалось восстановить партию.")
 		return false
 	install(next)
+	difficulty = next.world.realms.s.mode
 	party = record.meta.party
 	seconds = record.meta.seconds
 	home = "pause"
@@ -163,11 +166,23 @@ func load_slot(i: int) -> bool:
 func interval() -> float:
 	return game.world.rules.autosave_minutes*60.0
 
+func defeat():
+	var w = game.world
+	if w.realms.revive(w):
+		game.route.clear()
+		game.auto_goal = ""
+		game.until_dawn = 0
+		inform("Лорд воскрес  ·  "+w.realms.MODES[w.realms.s.mode])
+		return
+	open("defeat")
+	if w.realms.s.mode!=0 and not archive.end_party(party):
+		inform("Не удалось отметить завершённую партию на диске")
+
 func tick(delta: float):
 	if page!="" or game.modal or get_tree().paused:
 		return
 	if game.world.lord.hp<=0:
-		open("defeat")
+		defeat()
 		return
 	if not game.inspecting() and not game.object_open and not game.context.has_area() and not game.dev:
 		seconds = minf(interval(),seconds+delta)
@@ -227,8 +242,14 @@ func select_action(id: String):
 				inform("Игра сохранена   ·   "+archive.title(pending))
 	else:
 		match id:
+			"difficulty":
+				difficulty = (difficulty+1)%game.world.realms.MODES.size()
+				queue_redraw()
 			"resume":
-				if page=="pause":
+				if page=="defeat" and game.world.realms.s.mode==1:
+					difficulty = 1
+					new_party(game.world.rules.realm_bonus)
+				elif page=="pause":
 					open("")
 				else:
 					load_slot(archive.latest(party if page=="defeat" else ""))
@@ -262,7 +283,7 @@ func _input(event):
 	if not game:
 		return
 	if page=="" and game.world.lord.hp<=0:
-		open("defeat")
+		defeat()
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
 		if editing_key:
@@ -287,7 +308,9 @@ func _input(event):
 			if key in [KEY_ESCAPE,KEY_F10]:
 				back()
 			elif key==KEY_ENTER and page in ["home","pause","defeat"]:
-				if page!="pause" and archive.latest(party if page=="defeat" else "")<0:
+				if page=="defeat" and game.world.realms.s.mode==1:
+					select_action("resume")
+				elif page!="pause" and archive.latest(party if page=="defeat" else "")<0:
 					new_party()
 				else:
 					select_action("resume")

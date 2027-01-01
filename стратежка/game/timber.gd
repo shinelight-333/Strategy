@@ -89,10 +89,10 @@ func yield_count(w, p, data: Dictionary, stage: String, tool: String) -> int:
 	var count: int = data.stump if stage=="root" else data.logs
 	if stage=="process":
 		var extra := roundi(data.extra*float(p.stats[0]+p.stats[7])*tools[tool].process/(2*w.rules.start_stat*tools.axe.process))
-		count += data.extra if p.kind=="lord" and p.talent.id=="loot" else clampi(extra,0,data.extra)
+		count += data.extra if p.kind=="lord" and p.has_gift("loot") else clampi(extra,0,data.extra)
 	# Сохраняем доли бонуса между партиями, включая малые пни.
-	if w.lord.talent.id=="wood":
-		bonus_remainder += count*w.lord.talent.bonus
+	if w.lord.has_gift("wood"):
+		bonus_remainder += count*w.lord.gift_value("wood")
 		count += floori(bonus_remainder/100.0)
 		bonus_remainder %= 100
 	return count

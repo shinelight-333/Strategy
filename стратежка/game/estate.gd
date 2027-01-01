@@ -114,11 +114,11 @@ func consume(w, id: String) -> bool:
 	return false
 
 func train(w, p, id: String) -> String:
-	if not p in w.residents or p.military() or id not in ["builder","farmer","medic","smith"] or p.profession.id==id:
+	if not p in w.residents or p.military() or id not in ["builder","farmer","medic","smith","diplomat"] or p.profession.id==id:
 		return "Выберите гражданского другой профессии"
 	if not w.plot.has_point(p.cell) or not w.inventory.linked(w):
 		return "Лорд и ученик должны быть во владении"
-	if p.cargo or p.life.load>0:
+	if p.cargo or p.life.load>0 or w.realms.s.missions.has(p.uid):
 		return "Дождитесь доставки груза"
 	if not consume(w,id+"_book"):
 		return "Нужна книга профессии в доме или у лорда"
@@ -164,7 +164,8 @@ func deposit(w) -> String:
 
 func resize(w):
 	var side: int = w.rules.iron_side if s.rank=="iron" else w.rules.plot_side
-	w.plot = Rect2i(-Vector2i.ONE*floori(side*0.5),Vector2i.ONE*side)
+	var corner: Vector2i = w.realms.s.capital-Vector2i.ONE*floori(side*0.5)
+	w.plot = Rect2i(corner.clamp(w.MAP.position,w.MAP.end-Vector2i.ONE*side),Vector2i.ONE*side)
 	w.cycle.plot = w.plot
 	var factor: float = count("store")*(1.0+w.rules.iron_store_bonus/100.0 if s.rank=="iron" else 1.0)
 	w.rules.wood_capacity = base_logs+roundi(w.rules.warehouse_logs*factor)
@@ -235,7 +236,7 @@ func requirement(w, id: String) -> String:
 	return ""
 
 func cost(w, id: String, material: String, n := 1) -> int:
-	var discount: int = w.lord.talent.bonus if w.lord.talent.id=="economy" else 0
+	var discount: int = w.lord.gift_value("economy")
 	return ceili(projects[id][material]*n*(100-discount)/100.0)
 
 func validate(w, id: String, cells: Array, moving := false) -> String:
@@ -294,6 +295,15 @@ func finish(w, cell: Vector2i):
 	site.hp = spec.hp
 	if site.id=="gate":
 		w.paths.set_point_solid(cell,false)
+	if site.id=="watch":
+		for dx in range(-w.rules.realm_watch,w.rules.realm_watch+1):
+			for dy in range(-w.rules.realm_watch,w.rules.realm_watch+1):
+				var point := cell+Vector2i(dx,dy)
+				if w.MAP.has_point(point):
+					w.scout.known[point] = true
+		w.scout.rebuild(w.MAP)
+	if site.id=="board":
+		w.realms.charter(w)
 	if site.id=="store":
 		resize(w)
 	if site.id=="barracks":

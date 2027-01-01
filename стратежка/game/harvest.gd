@@ -279,6 +279,9 @@ func gather(w, actor, cell: Vector2i) -> bool:
 	ripe[cell] -= amount
 	if ripe[cell]==0:
 		growth[cell] = 0
+	w.realms.s.berries += amount*w.lord.gift_value("gather")
+	amount += floori(w.realms.s.berries/100.0)
+	w.realms.s.berries %= 100
 	ground[cell] = ground.get(cell,0)+amount
 	log_event(w,"%s  ·  собрано %d" % ["Лорд" if actor.kind=="lord" else actor.first_name,amount])
 	return true

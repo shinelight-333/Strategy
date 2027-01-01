@@ -4,7 +4,7 @@ const March = preload("res://game/march.gd")
 const Duties = preload("res://game/duties.gd")
 const BASE = ["head","chest","gloves","pants","boots","main","off"]
 const FORMS = {"line":"Шеренга","wedge":"Клин","free":"Свободно"}
-const ORDERS = {"guard":"На позиции","escort":"За лордом","assault":"В атаку","protect":"Защита жителей","border":"К границе","hunt":"Охота","raid":"К логову","trophy":"Сбор трофеев","rescue":"Эвакуация"}
+const ORDERS = {"guard":"На позиции","escort":"За лордом","assault":"В атаку","protect":"Защита жителей","border":"К границе","hunt":"Охота","raid":"К логову","trophy":"Сбор трофеев","rescue":"Эвакуация","siege":"Осада"}
 var types: Dictionary
 var gear: Dictionary
 var s := {"level":1,"stock":{},"next":{},"unlocked":[],"squads":{},"serial":0,"arrows":0,"fallen":{},"templates":{},"merit":false}
@@ -107,7 +107,7 @@ func issue_kit(w,p):
 func enlist(w,p,id: String) -> String:
 	if not p or not p in w.residents or not w.plot.has_point(p.cell) or not w.inventory.linked(w):
 		return "Нужны ученик и лорд во владении"
-	if p.cargo or p.life.load or p.unit.carrier or p.unit.loot:
+	if p.cargo or p.life.load or p.unit.carrier or p.unit.loot or p.order=="envoy":
 		return "Сначала доставьте груз"
 	if id=="release":
 		if p.profession.id!="militia" or p.unit.civil=="":
@@ -188,7 +188,7 @@ func forge(w,p,slot: String,enchant: bool) -> String:
 		return "Уже улучшено или не хватает дерева и руды"
 	w.wood.stock -= w.rules.gear_logs
 	w.estate.s.stock.ore -= w.rules.gear_ore
-	item.rank = p.rank
+	item.rank = w.ranks.keys()[mini(w.ranks.size()-1,w.ranks.keys().find(p.rank)+w.lord.gift_value("craft"))]
 	var spec: Dictionary = gear[slot]
 	item.bonus = w.battle.rolls.randi_range(spec.low,spec.high)+int(p.rank!="wood")
 	if slot=="ring1" or slot=="cape":
@@ -221,8 +221,8 @@ func commander(p) -> bool:
 
 func limit(w,lead) -> int:
 	var n: int = lead.stats[6]
-	if lead==w.lord and lead.talent.id=="leader":
-		n = ceili(n*(1.0+lead.talent.bonus/100.0))
+	if lead==w.lord and lead.has_gift("leader"):
+		n = ceili(n*(1.0+lead.gift_value("leader")/100.0))
 	return n
 
 func command(w,group: Array,order: String,form: String,cell := Vector2i.MAX,uid := 0) -> String:
@@ -238,6 +238,12 @@ func command(w,group: Array,order: String,form: String,cell := Vector2i.MAX,uid 
 		return "Лидерство позволяет вести до %d бойцов" % limit(w,lead)
 	if group.any(func(p): return March.distance(p.cell,lead.cell)>w.rules.horn_range):
 		return "Отряд вне слышимости. Нужен командир поблизости"
+	if order=="siege":
+		if lead==w.lord:
+			return "Включите командира или героя"
+		var error: String = w.realms.siege_error(w,cell)
+		if error!="":
+			return error
 	if order=="assault" and not w.battle.visible.any(func(e): return e.uid==uid):
 		return "Укажите видимую цель"
 	if order=="raid" and (not sited(w,cell) or w.front.s.dens[cell].closed):
@@ -261,7 +267,7 @@ func command(w,group: Array,order: String,form: String,cell := Vector2i.MAX,uid 
 		if order=="border":
 			var posts := [Vector2i.LEFT,Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN]
 			var dir: Vector2i = posts[i%4]
-			p.destination = dir*(floori(w.plot.size.x*0.5)-2)+Vector2i(dir.y,dir.x)*floori(i/4.0)
+			p.destination = w.plot.get_center()+dir*(floori(w.plot.size.x*0.5)-2)+Vector2i(dir.y,dir.x)*floori(i/4.0)
 	w.food.log_event(w,"%s  ·  %s  ·  %d" % [ORDERS[order],FORMS[form],group.size()],"Приказы")
 	return ""
 
@@ -285,7 +291,7 @@ func experience(w,p,n: int):
 		w.food.log_event(w,p.full_name+"  ·  железный ранг","Жители")
 
 func fall(w,p):
-	if p.military() and w.lord.talent.id=="undying" and w.battle.rolls.randi_range(1,100)<=w.lord.talent.bonus:
+	if p.military() and w.lord.has_gift("undying") and w.battle.rolls.randi_range(1,100)<=w.lord.gift_value("undying"):
 		p.hp = ceili(p.max_hp*0.4)
 		w.paths.set_point_solid(p.cell)
 		w.food.log_event(w,"Бессмертная армия  ·  "+p.full_name,"Бой")
@@ -393,10 +399,12 @@ func salvage(w,id: int,recipient = null) -> String:
 func step_to(w,p,goal: Vector2i,radius: int) -> bool:
 	if not w.MAP.has_point(goal) or March.distance(p.cell,goal)<=radius:
 		return false
-	p.sprint = w.battle.seen and p.energy>p.max_energy*0.55 and March.distance(p.cell,goal)>3
+	p.sprint = (w.battle.seen or (p.order=="envoy" and w.estate.count("stable")>0)) and p.energy>p.max_energy*0.55 and March.distance(p.cell,goal)>3
 	if p.round_ap<p.travel_cost(p.sprint):
 		return false
 	var path: Array = []
+	if p.order in ["siege","envoy"]:
+		return w.realms.advance(w,p,goal,radius)
 	if radius==0 and w.free_cell(goal):
 		path = March.route(w,p,goal)
 	if path.is_empty():
@@ -515,6 +523,8 @@ func act(w,p) -> bool:
 		experience(w,p,2)
 		p.practice()
 		return true
+	if p.order=="siege":
+		return w.realms.assault(w,p,spec)
 	if p.order=="raid" and sited(w,p.target):
 		if March.distance(p.cell,p.target)<=1:
 			if w.front.clear_den(w,p.target,p)=="":

@@ -1,0 +1,9 @@
+id,title,attitude,army,income,aid,aggression
+conqueror,Завоеватель,-12,2,1,25,80
+merchant,Торговец,12,0,6,50,5
+hermit,Изоляционист,-20,1,3,15,10
+envoy,Дипломат,20,0,3,90,5
+explorer,Исследователь,5,1,2,55,20
+bandit,Разбойник,-16,1,1,20,70
+builder,Строитель,4,0,5,60,10
+opportunist,Оппортунист,-5,1,2,35,45

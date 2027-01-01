@@ -120,7 +120,7 @@ func _draw():
 		var wolf = fight.focus()
 		var state := "Отдыхает" if fight.rest else "Отступает" if fight.retreat else "Охотится" if fight.can_act(world) else "У купола" if fight.siege else "Настороже"
 		if wolf!=fight.wolf:
-			state = {"leader":"Вожак","normal":"Обычный","elite":"Элита"}[wolf.wild.grade]
+			state = "Гарнизон" if wolf.faction=="rival" else {"leader":"Вожак","normal":"Обычный","elite":"Элита"}[wolf.wild.grade]
 		var pos := Vector2(1100,top_edge()+12)
 		panel(Rect2(pos,Vector2(323,119)))
 		label(pos+Vector2(19,31),wolf.full_name,18,RED)
@@ -145,7 +145,7 @@ func _draw():
 			item_icon(row.id,pos+Vector2(30,y-4),0.72)
 			label(pos+Vector2(54,y),pack.catalog[row.id].title,15)
 			var chance := "%s%%" % row.chance
-			if world.lord.talent.id=="loot":
+			if world.lord.has_gift("loot"):
 				chance = "100%%   ×%d" % row.maximum
 			else:
 				chance += "   ×1–%d" % row.maximum if row.maximum>1 else "   ×1"

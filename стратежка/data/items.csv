@@ -34,3 +34,18 @@ hero_scroll,Свиток героя,1,none,book,Призывает военно�
 unit_scroll,Свиток войск,1,none,book,Призывает бойца
 den_core,Ядро логова,3,none,trophy,Трофей уничтоженного логова
 chest_reward,Системный сундук,5,none,trophy,Открывается в окне обороны
+diplomat_book,Книга дипломата,2,none,book,Подготовить посланника в окне соседей
+clay,Глина,3,none,material,Сырьё каменоломни
+coal,Уголь,3,none,material,Топливо плавильни
+copper,Медная руда,4,none,material,Сырьё шахты
+tin,Оловянная руда,4,none,material,Сырьё шахты
+silver,Серебряная руда,4,none,material,Сырьё шахты
+gold_ore,Золотая руда,4,none,material,Сырьё шахты
+salt,Соль,1,none,material,Для столовой
+fiber,Растительные волокна,1,none,material,Для пошива
+herb,Лекарственные травы,1,none,material,Для лекарей
+talent_shard,Кристалл таланта,1,none,material,Для алтаря талантов
+rarewood,Редкая древесина,8,none,material,Для мастерской
+mithril,Мифрил,4,none,material,Редкая руда
+adamant,Адамантит,4,none,material,Редкая руда
+territory_core,Ядро территории,20,none,trophy,Из разрушенного дома соперника

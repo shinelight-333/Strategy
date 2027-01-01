@@ -198,7 +198,7 @@ func defense_page():
 				i += 1
 			i = 0
 			for order in barrack.ORDERS:
-				if order=="rescue":
+				if order in ["rescue","siege"]:
 					continue
 				war_btn("order:"+order,123+i%2*305,378+floori(i/2.0)*50,298,barrack.ORDERS[order],p!=null and p.order==order)
 				i += 1

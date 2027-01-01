@@ -21,6 +21,18 @@ func strength() -> float:
 	return stats[0]*(rules.mist_strength if fogged else 1.0)
 var rank := "wood"
 var talent: Dictionary
+var inherited := []
+
+func has_gift(id: String) -> bool:
+	return talent.get("id")==id or inherited.any(func(t): return t.id==id)
+
+func gift_value(id: String) -> int:
+	if talent.get("id")==id:
+		return talent.bonus
+	for t in inherited:
+		if t.id==id:
+			return t.bonus
+	return 0
 var hp: int
 var max_hp: int
 var energy: int
@@ -53,8 +65,8 @@ func _init(settings: Dictionary):
 func prepare(gift: Dictionary = {}):
 	talent = gift
 	max_hp = stats[2] * rules.hp_per_body
-	if talent.get("id") == "body":
-		max_hp += roundi(max_hp * float(talent.bonus) / 100)
+	if has_gift("body"):
+		max_hp += roundi(max_hp * float(gift_value("body")) / 100)
 	hp = max_hp
 	max_energy = stats[3] * rules.energy_endurance + stats[2] * rules.energy_body
 	energy = max_energy

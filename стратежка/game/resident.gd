@@ -64,6 +64,8 @@ var task: String:
 			"protect": return "Защита жителей"
 			"hunt": return "Охота"
 			"raid": return "Поход"
+			"envoy": return "Посольство"
+			"siege": return "Осада"
 			"rescue": return "Эвакуация"
 			"trophy": return "За трофеями"
 			"chop": return "К дереву"

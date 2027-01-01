@@ -10,6 +10,7 @@ var party := ""
 var page := "home"
 var home := "home"
 var world_key := ""
+var difficulty := 0
 var editing_key := false
 var note := ""
 var pending := -1
@@ -47,7 +48,7 @@ func draw_home():
 	panel(Rect2(110,9,708,500))
 	var title := "Стратежка" if home=="home" else ("Ядро разрушено" if game.world.front.s.core==0 else "Лорд погиб") if home=="defeat" else "Пауза"
 	label(Vector2(464,70),title,37,RED if home=="defeat" else GOLD,true)
-	label(Vector2(464,103),"П Е Р В О Е   И С П Ы Т А Н И Е      ·      "+ProjectSettings.get_setting("application/config/version"),15,ICE,true)
+	label(Vector2(464,103),"П Е Р В А Я   В О Й Н А      ·      "+ProjectSettings.get_setting("application/config/version"),15,ICE,true)
 	draw_line(Vector2(151,125),Vector2(777,125),FRAME,1.5)
 	diamond(Vector2(464,125),Vector2(9,5),GOLD)
 	var slot: int = archive.latest(party if home=="defeat" else "")
@@ -55,7 +56,10 @@ func draw_home():
 	var started: bool = active and not game.modal
 	var combat: bool = started and game.fight.combat(game.world)
 	var resume := "Вернуться в игру" if active else "Продолжить" if home=="home" else "Загрузить последнее"
-	button("resume",Rect2(159,151,306,51),resume,true,active or slot>=0)
+	var rebirth: bool = home=="defeat" and game.world.realms.s.mode==1
+	if rebirth:
+		resume = "Новый мир  ·  +%d зол." % game.world.rules.realm_bonus
+	button("resume",Rect2(159,151,306,51),resume,true,active or slot>=0 or rebirth)
 	button("save" if started else "new",Rect2(159,211,306,47),"Сохранить игру" if started else "Новая партия",false,not combat)
 	button("load",Rect2(159,267,306,47),"Загрузить игру")
 	button("screen",Rect2(159,323,306,47),"Настройки экрана")
@@ -67,15 +71,17 @@ func draw_home():
 		label(Vector2(x,338),"День %d   ·   %s   ·   Ход %d" % [w.cycle.number(),w.cycle.stamp(w.cycle.minutes),w.turn+1],18,GOLD,true)
 		label(Vector2(x,368),w.lord.talent.title,17,PALE,true)
 		if home=="defeat":
-			label(Vector2(x,407),"Нет записи этой партии" if slot<0 else "Последняя запись доступна",16,ICE,true)
+			label(Vector2(x,407),"Партия завершена" if w.realms.s.mode!=0 else "Нет записи этой партии" if slot<0 else "Последняя запись доступна",16,ICE,true)
 		else:
 			button("new",Rect2(506,387,238,38),"Новая партия")
 	else:
-		button("seed",Rect2(490,320,268,42),("Ключ  "+world_key+"▏") if editing_key else "Ключ  ·  "+(world_key if world_key!="" else "случайный"),editing_key)
-		label(Vector2(x,380),"Последняя запись" if slot>=0 else "Свободно 10 слотов" if archive.slots.all(func(m): return m.is_empty()) else "Нет доступных записей",16,MUTED,true)
+		button("seed",Rect2(490,307,268,42),("Ключ  "+world_key+"▏") if editing_key else "Ключ  ·  "+(world_key if world_key!="" else "случайный"),editing_key)
+		button("difficulty",Rect2(490,354,268,42),"Режим  ·  "+game.world.realms.MODES[difficulty])
 		if slot>=0:
-			label(Vector2(x,408),archive.slots[slot].date,18,ICE,true)
+			label(Vector2(x,421),archive.slots[slot].date,18,ICE,true)
 	var hint := "F5   Быстрое сохранение      ·      F9   Загрузка      ·      F10   Меню"
+	if home=="home":
+		hint = ["После гибели можно загрузить сохранение","Воскрешение с потерями. Разгром даёт новый мир с бонусом","Три жизни. Потеря последнего дома завершает партию"][difficulty]
 	if editing_key:
 		hint = "Введите ключ мира   ·   Enter — готово   ·   Esc — отмена"
 	elif combat:

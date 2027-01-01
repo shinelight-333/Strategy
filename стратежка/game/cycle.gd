@@ -39,8 +39,10 @@ func mist(cell: Vector2i) -> bool:
 
 func visibility(w, actor) -> int:
 	var radius: int = rules.lord_sight if actor==w.lord else rules.resident_sight
-	if actor!=w.lord and actor.profession.id=="ranger":
+	if actor!=w.lord and actor.profession.id in ["ranger","scout"]:
 		radius += rules.tracker_sight
+		if actor.profession.id=="scout" and w.estate.count("guild"):
+			radius += rules.tracker_sight
 	if night:
 		radius = roundi(radius*rules.night_sight)
 		if mist(actor.cell):

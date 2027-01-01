@@ -51,6 +51,11 @@ static func index_zone(pool: Array, zone: Dictionary) -> int:
 static func capture(g) -> Dictionary:
 	var w = g.world
 	var data := {"estate":w.estate.s,"zones":[],"saved":{},"people":[],"random":w.battle.rolls.state}
+	data.realms = w.realms.s
+	data.inherited = w.lord.inherited
+	data.guards = []
+	for p in w.realms.guards:
+		data.guards.append(collect(p,ACTOR+" wild effects"))
 	data.front = w.front.s
 	data.army = w.army.s
 	data.rng = w.front.rng.state
@@ -164,6 +169,27 @@ static func restore(g, data: Dictionary) -> bool:
 			w.estate.s.serial = maxi(w.estate.s.serial,p.uid)
 		w.estate.s.deposits.clear()
 		w.estate.setup(w)
+	if data.has("realms"):
+		if not data.realms is Dictionary or not data.realms.has_all(w.realms.s.keys()) or not data.get("guards") is Array or not data.get("inherited") is Array:
+			return false
+		w.realms.s = data.realms
+		if w.realms.s.mode not in [0,1,2] or not w.realms.s.towns is Dictionary:
+			return false
+		w.lord.inherited = data.inherited
+		for cell in w.realms.s.towns:
+			var t = w.realms.s.towns[cell]
+			if not cell is Vector2i or not w.MAP.has_point(cell) or not t is Dictionary or not t.has_all(["cell","role","state","gift","stock","core","army"]) or t.cell!=cell or not w.realms.profiles.has(t.role) or not w.talents.any(func(gift): return gift.id==t.gift):
+				return false
+			if t.state!="ruins":
+				w.paths.fill_solid_region(w.footprint("house",cell))
+		for row in data.guards:
+			var guard = w.Actor.new(w.rules)
+			if not apply_fields(guard,ACTOR+" wild effects",row) or not actor_ok(w,guard) or guard.faction!="rival" or guard.hp<=0 or not w.realms.s.towns.has(guard.wild.get("home")):
+				return false
+			w.realms.guards.append(guard)
+			w.paths.set_point_solid(guard.cell)
+	elif w.front.s.key!="":
+		w.realms.generate(w)
 	w.estate.refresh_paths(w)
 	if not data.has("front"):
 		w.front.generate(w,"legacy-"+str(w.turn))

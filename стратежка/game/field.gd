@@ -298,6 +298,14 @@ func _draw():
 				var pos := point+Vector2(sin(i*12.3)*width*0.38, -fmod(clock*23+i*17,width*0.72))
 				diamond(pos,Vector2(2,4),Color(ICE,glow))
 	game.draw_sites(self)
+	for t in world.realms.s.towns.values():
+		if not t.contact or t.state in ["capital","ruins"]:
+			continue
+		var pos := iso(t.cell)
+		var hue := ICE if t.state=="owned" or t.ally else Color("ff715c") if t.war else GOLD
+		diamond(pos,TILE*(2*world.rules.realm_radius+1),Color(hue,0.07),hue,2)
+		structure("house",pos,Color.WHITE)
+		label(pos-Vector2(0,169),t.region+"  ·  "+str(t.core)+" ОЗ",20,hue,true,true)
 	for cell in world.front.s.dens:
 		if world.scout.known.has(cell) and on_screen(iso(cell)):
 			ENCOUNTERS.den(self,cell,world.front.s.dens[cell])
@@ -368,6 +376,11 @@ func draw_encounter():
 			diamond(at-Vector2(0,8),Vector2(12,10),GOLD,INK,2)
 		if fight.bodies.size()<=3 or (not fight.seen and body==fight.bodies.front()):
 			label(at-Vector2(0,51),"Трофеи",17,GOLD,true,true)
+	for guard in world.realms.guards:
+		if not world.realms.hostile(guard) and on_screen(iso(guard.cell)) and world.scout.sees(world,guard.cell):
+			var at := iso(guard.cell)
+			world.professions.sword.art.figure(self,guard.wild.look,at,74)
+			label(at-Vector2(0,86),guard.full_name,15,GOLD,true,true)
 	for wolf in fight.visible:
 		var pos := encounter_position(wolf.cell)
 		if not on_screen(pos):
@@ -379,7 +392,10 @@ func draw_encounter():
 		if anchor!=pos:
 			draw_line(pos,anchor,tint,2,true)
 		diamond(anchor,TILE,Color(tint,0.24),tint,2)
-		ENCOUNTERS.figure(self,wolf,pos,side,clock)
+		if wolf.faction=="rival":
+			world.professions.sword.art.figure(self,wolf.wild.look,pos,74)
+		else:
+			ENCOUNTERS.figure(self,wolf,pos,side,clock)
 		var head := pos+Vector2(-side*12,-104 if wolf.wild.get("grade")=="leader" else -80)
 		if game.ui.hp:
 			draw_rect(Rect2(head-Vector2(34,5),Vector2(68,10)),INK)

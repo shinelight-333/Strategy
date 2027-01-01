@@ -12,6 +12,7 @@ var logistics := preload("res://game/logistics.gd").new()
 var wood := food.wood
 var work := {}
 var front := preload("res://game/frontier.gd").new()
+var realms := preload("res://game/realms.gd").new()
 var army := preload("res://game/army.gd").new()
 var MAP := Rect2i(-32, -32, 65, 65)
 const DAY := 1440
@@ -82,6 +83,7 @@ func _init():
 			push_error("Неизвестная характеристика " + feature.stat)
 	traits = table("traits")
 	names = table("names")
+	realms.setup(self)
 	for b in buildings.values():
 		if b.id != "dome":
 			b.texture = load("res://art/%s.tres" % b.id)
@@ -206,7 +208,7 @@ func summon_error() -> String:
 	return ""
 
 func summon_count() -> int:
-	var multiplier: int = lord.talent.bonus if lord.talent.id == "call" else 1
+	var multiplier: int = maxi(1,lord.gift_value("call"))
 	return (rules.iron_call if estate.s.rank=="iron" else rules.first_farmers)*multiplier
 
 # Места в двух рядах. У границы и рядом с постройками сдвигаем места
@@ -300,9 +302,9 @@ func spawn_person(job: String, cell: Vector2i, female: bool, name_row: Dictionar
 	if job=="logger":
 		person.axe = wood.tools.axe.durability
 	if person.military():
-		if lord.talent.id=="commander":
+		if lord.has_gift("commander"):
 			for i in person.stats.size():
-				person.stats[i] = roundi(person.stats[i]*(1+lord.talent.bonus/100.0))
+				person.stats[i] = roundi(person.stats[i]*(1+lord.gift_value("commander")/100.0))
 		if estate.s.rank=="iron" and person.potential>=0.5:
 			person.rank = "iron"
 		person.prepare()
@@ -437,6 +439,8 @@ func work_step() -> String:
 	return ""
 
 func ready_to_act(p: Actor) -> bool:
+	if p.faction=="rival":
+		return realms.ready(self,p)
 	if p==battle.wolf:
 		return battle.can_act(self)
 	if p.faction=="wild":
@@ -465,16 +469,19 @@ func precedes(a: Actor, b: Actor) -> bool:
 # участники этого круга уже походили, медленные ещё ждут.
 func play_part(before_lord: bool) -> bool:
 	var moved := false
-	var ordered: Array = [battle.wolf]+front.enemies+residents
+	var ordered: Array = [battle.wolf]+front.enemies+realms.guards+residents
 	ordered.sort_custom(precedes)
 	for person in ordered:
 		if lord.hp<=0:
 			break
 		if person.hp<=0:
 			continue
-		if person.faction!="wild" and precedes(person,lord)==before_lord:
+		if person.faction=="player" and precedes(person,lord)==before_lord:
 			battle.warn_worker(self,person)
 		if precedes(person,lord)==before_lord and ready_to_act(person):
+			if person.faction=="rival":
+				moved = realms.act(self,person) or moved
+				continue
 			if person==battle.wolf:
 				moved = battle.act(self) or moved
 				continue
@@ -495,7 +502,7 @@ func begin_next_round():
 	wood.begin_round()
 	var number := lord.round_number+1
 	lord.begin_round(number)
-	for p in [battle.wolf]+front.enemies+residents:
+	for p in [battle.wolf]+front.enemies+realms.guards+residents:
 		p.begin_round(number)
 	lord_active = false
 
@@ -522,14 +529,14 @@ func finish_turn(sleeping := false):
 			return
 		if not partial and not moved:
 			break
-		if not battle.can_act(self) and not front.enemies.any(ready_to_act) and not residents.any(ready_to_act) and battle.alerts==alerts:
+		if not battle.can_act(self) and not realms.guards.any(ready_to_act) and not front.enemies.any(ready_to_act) and not residents.any(ready_to_act) and battle.alerts==alerts:
 			break
 		begin_next_round()
 		partial = false
 	if sleeping and alerts==battle.alerts and not battle.seen and supplies.urgent()=="":
 		lord.change_health(rules.sleep_heal)
 		lord.energy = mini(lord.max_energy,lord.energy+roundi(lord.recovery_amount(0)*(rules.sleep_recovery-1)))
-	for actor in [lord,battle.wolf]+front.enemies+residents:
+	for actor in [lord,battle.wolf]+front.enemies+realms.guards+residents:
 		if actor.hp>0:
 			actor.recover()
 			actor.begin_turn()
@@ -551,6 +558,7 @@ func finish_turn(sleeping := false):
 	food.grow()
 	front.tick(self)
 	army.tick(self)
+	realms.tick(self)
 
 func step(target: Vector2i, running: bool) -> String:
 	if lord.hp<=0:
@@ -581,6 +589,8 @@ func step(target: Vector2i, running: bool) -> String:
 		ally.cell = lord.cell
 		paths.set_point_solid(ally.cell)
 		scout.reveal(self,ally)
+	if realms.blocked(self,target):
+		return "Чужой купол закрывает проход"
 	lord.move_to(target, running)
 	scout.reveal(self,lord)
 	close_action()

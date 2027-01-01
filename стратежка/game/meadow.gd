@@ -1,4 +1,4 @@
-extends "res://game/defense_ui.gd"
+extends "res://game/neighbors_ui.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
@@ -75,7 +75,7 @@ func _process(delta: float):
 		center = Vector2(480,327)
 		field.scale = Vector2.ONE*editor_zoom
 	elif overlay=="yard":
-		focus = Vector2.ZERO
+		focus = iso(world.plot_center())
 		center = Vector2(720,394)
 		field.scale = Vector2.ONE*0.94
 	elif arrival >= 0:

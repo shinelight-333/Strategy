@@ -113,6 +113,12 @@ func _draw():
 				last = next
 			diamond(last,Vector2(2,2) if small else Vector2(6,5),INK,color)
 	if ui.buildings:
+		for t in w.realms.s.towns.values():
+			if t.contact and t.state not in ["ruins","capital"]:
+				var tint := ICE if t.state=="owned" or t.ally else Color("ff715c") if t.war else GOLD
+				diamond(point(t.cell),Vector2(5,5) if small else Vector2(14,11),tint,INK,2)
+				if not small:
+					label(point(t.cell)+Vector2(0,-16),t.region,15,tint,true)
 		for cell in w.estate.s.sites:
 			var site: Dictionary = w.estate.s.sites[cell]
 			diamond(point(cell),TILE*factor*w.estate.area(site.id,cell).size.x,GOLD if site.done else MUTED)

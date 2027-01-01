@@ -75,6 +75,7 @@ func generate(w,key: String):
 		var cell := Vector2i(side*(rng.randi_range(36,43) if i<4 else rng.randi_range(51,58)),[-21,-16,16,24,-34,36,35][i]+rng.randi_range(-4,4))
 		make_den(w,cell,["boar","wolf","goblin","kobold","dire","bear","bear"][i],i==6)
 	w.scout.rebuild(w.MAP)
+	w.realms.generate(w)
 
 func vacant(w,at: Vector2i,radius: int,exterior := false) -> Vector2i:
 	for d in range(radius+1):
@@ -273,9 +274,7 @@ func damage_site(w,cell: Vector2i,value: int):
 	if cell==w.placed.get("house",Vector2i.MAX):
 		s.core = maxi(0,s.core-value)
 		if not s.core:
-			w.lord.hp = 0
-			w.end_work()
-			w.food.log_event(w,"Ядро разрушено. Владение потеряно.","Потери")
+			w.realms.lose_capital(w)
 		return
 	var site: Dictionary = w.estate.s.sites.get(cell,{})
 	if site.is_empty():

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const JOBS := ["mine","construct","guard","escort","assault","border","hunt","protect","raid","rescue","trophy"]
+const JOBS := ["mine","construct","guard","escort","assault","border","hunt","protect","raid","rescue","trophy","envoy","siege"]
 
 static func assign(w, people: Array, job: String, cell := Vector2i.ZERO, outside := false, settings := {}, fast := false) -> String:
 	if job in w.army.ORDERS:
@@ -23,7 +23,7 @@ static func assign(w, people: Array, job: String, cell := Vector2i.ZERO, outside
 	for p in people:
 		if p not in w.residents or p.cell.distance_to(w.lord.cell)>w.rules.horn_range:
 			return "Не все слышат рог"
-		if p.military():
+		if p.military() or p.order=="envoy":
 			return "Проверьте профессии выбранной группы"
 		if job=="construct" and p.profession.id!="builder":
 			return "Для строительства нужен строитель"
@@ -130,6 +130,8 @@ static func act_one(w,p) -> bool:
 				w.food.stock -= 1
 				p.life.hunger = 0
 		return true
+	if p.order=="envoy":
+		return w.realms.trade.travel(w,p)
 	if p.order=="construct":
 		return construct(w,p)
 	if p.order=="mine":
@@ -156,7 +158,7 @@ static func construct(w,p) -> bool:
 			return walk(w,p,slot)
 		if not pay(p,w.rules.building_ap,w.rules.building_energy):
 			return false
-		site.progress += maxi(1,roundi(w.rules.building_points*p.performance()))
+		site.progress += maxi(1,roundi(w.rules.building_points*p.performance()*(1+w.lord.gift_value("time")/100.0)))
 		site.hp = maxi(1,roundi(spec.hp*float(site.progress)/spec.work))
 		p.practice()
 		if site.progress>=spec.work:
@@ -238,7 +240,7 @@ static func mine(w,p) -> bool:
 		amount = mini(amount,zone.limit-zone.progress)
 	amount = mini(amount,deposit.stone)
 	deposit.stone -= amount
-	var left := floori(float(deposit.stone)*w.rules.deposit_ore/w.rules.deposit_stone)
+	var left := mini(deposit.ore,floori(float(deposit.stone)*w.rules.deposit_ore/w.rules.deposit_stone))
 	if not w.inventory.ground.has(cell):
 		w.inventory.ground[cell] = []
 	for i in deposit.ore-left:
@@ -296,6 +298,6 @@ static func tick(w):
 			if life.revolt:
 				p.stop()
 				w.food.log_event(w,p.first_name+"  ·  бунт из-за условий жизни","Проблемы")
-			elif p.loyalty<r.low_loyalty and randi_range(1,100)<=r.sabotage:
+			elif p.loyalty<r.low_loyalty and randi_range(1,100)<=r.sabotage and not w.estate.count("jail"):
 				w.wood.stock = maxi(0,w.wood.stock-1)
 				w.food.log_event(w,p.first_name+"  ·  саботаж, потеря древесины","Проблемы")

@@ -6,3 +6,36 @@ wall,Частокол,0,2,0,12,100,wall_plan,palisade
 barracks,Казарма,1,45,20,180,400,iron,fort
 gate,Ворота,0,6,2,30,120,wall_plan,gate
 altar,Алтарь воскрешения,1,25,30,135,220,iron,altar
+market,Рынок,1,16,6,75,170,start,depot
+farm,Ферма,1,14,4,70,160,start,cottage
+camp,Костёр,0,4,2,20,50,start,fountain
+hall,Столовая,1,18,6,75,180,start,cottage
+sawmill,Лесопилка,1,16,5,80,170,start,depot
+quarry,Каменоломня,1,16,4,75,180,start,depot
+mine,Шахта,1,28,12,120,240,iron,fort
+hunt,Охотничья хижина,1,15,4,70,150,start,cottage
+fish,Рыбацкая хижина,1,16,3,70,150,start,cottage
+herbs,Дом собирателя,1,12,4,60,150,start,cottage
+pasture,Пастбище,1,16,6,75,170,start,cottage
+mill,Мельница,1,25,10,110,220,iron,depot
+shop,Мастерская,1,18,8,90,180,start,depot
+smithy,Кузница,1,22,10,95,210,start,fort
+smelter,Плавильня,1,30,18,120,260,iron,fort
+tanner,Кожевня,1,17,5,70,170,start,cottage
+tailor,Швейная мастерская,1,16,6,70,170,start,cottage
+alchemy,Лаборатория,1,32,20,130,280,iron,altar
+range,Стрельбище,1,24,8,95,190,iron,depot
+drill,Учебная площадка,1,22,10,90,210,iron,fort
+watch,Сторожевая башня,0,14,7,60,200,iron,fort
+tower,Оборонная башня,0,18,15,95,300,iron,fort
+stable,Конюшня,1,25,8,90,200,iron,cottage
+hospital,Лазарет,1,28,10,100,200,iron,cottage
+tavern,Таверна,1,18,7,80,160,start,cottage
+library,Библиотека,1,32,15,110,200,iron,depot
+academy,Академия,1,40,25,160,300,iron,fort
+temple,Храм,1,35,25,145,280,iron,altar
+talents,Алтарь талантов,1,35,30,150,260,iron,altar
+guild,Гильдия разведки,1,24,12,95,220,iron,cottage
+travel,Портал перехода,1,40,30,170,300,iron,altar
+board,Доска заданий,0,6,1,22,70,start,gate
+jail,Тюрьма,1,30,24,125,280,iron,fort

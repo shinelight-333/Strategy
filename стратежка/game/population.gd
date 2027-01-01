@@ -55,7 +55,7 @@ func summary():
 		draw_line(Vector2(720+side*225,309),Vector2(720+side*352,309),GOLD,1)
 	var count := world.newcomers.size()
 	var subtitle := "Прибыло людей   ·   %d" % count
-	if world.lord.talent.id == "call":
+	if world.lord.has_gift("call"):
 		subtitle += "     /     Двойной призыв"
 	label(Vector2(720,351),subtitle,19,PALE,true)
 	pager(372,184,result_start,count,178)
@@ -164,7 +164,7 @@ func dossier():
 		draw_rect(rect,FRAME,false,1)
 	oval(Vector2(686,434),Vector2(76,15),Color("214852"))
 	p.profession.art.figure(self,p.look,Vector2(680,436),258)
-	if world.lord.talent.id=="eye":
+	if world.lord.has_gift("eye"):
 		label(Vector2(689,460),"Потенциал   %d%%" % roundi(p.potential*100),16,ICE,true)
 	label(Vector2(689,480),("Женщина" if p.female else "Мужчина")+" · "+p.age_text(),17,GOLD,true)
 	label(Vector2(689,515),p.equipment.clothes,16,PALE,true)
@@ -197,4 +197,4 @@ func dossier():
 func discoveries(y: int, title: String, entries: Array[Dictionary]):
 	draw_line(Vector2(1076,y-25),Vector2(1374,y-25),FRAME)
 	label(Vector2(1076,y),title,20,GOLD)
-	draw_multiline_string(ThemeDB.fallback_font,Vector2(1076,y+25),selected.revealed(entries,world.lord.talent.id=="eye"),HORIZONTAL_ALIGNMENT_LEFT,299,16,3,PALE)
+	draw_multiline_string(ThemeDB.fallback_font,Vector2(1076,y+25),selected.revealed(entries,world.lord.has_gift("eye")),HORIZONTAL_ALIGNMENT_LEFT,299,16,3,PALE)

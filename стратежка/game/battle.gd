@@ -22,7 +22,7 @@ func at(cell: Vector2i):
 	return null
 
 func combat(w) -> bool:
-	return seen or not w.front.s.raid.is_empty()
+	return seen or not w.front.s.raid.is_empty() or w.realms.in_combat(w)
 
 var alerts := 0
 var rest := false
@@ -88,7 +88,9 @@ func observe(w):
 	bodies.sort_custom(func(a,b): return a.cell.distance_squared_to(w.lord.cell)<b.cell.distance_squared_to(w.lord.cell))
 	var previous := seen
 	visible.clear()
-	for p in [wolf]+w.front.enemies:
+	for p in [wolf]+w.front.enemies+w.realms.guards:
+		if p.faction=="rival" and not w.realms.hostile(p):
+			continue
 		if p.hp>0 and w.scout.known.has(p.cell) and w.scout.sees(w,p.cell):
 			visible.append(p)
 	visible.sort_custom(func(a,b): return a.cell.distance_squared_to(w.lord.cell)<b.cell.distance_squared_to(w.lord.cell))
@@ -248,8 +250,8 @@ func enter_lord_queue():
 	dodge = false
 
 func formation(w,attacker,target) -> float:
-	var allies: Array = [w.lord]+w.residents if attacker.faction=="player" else [wolf]+w.front.enemies
-	var opponents: Array = [wolf]+w.front.enemies if attacker.faction=="player" else [w.lord]+w.residents
+	var allies: Array = [w.lord]+w.residents if attacker.faction=="player" else [wolf]+w.front.enemies+w.realms.guards
+	var opponents: Array = [wolf]+w.front.enemies+w.realms.guards if attacker.faction=="player" else [w.lord]+w.residents
 	var strength := 0
 	var flank := false
 	for a in allies:
@@ -263,6 +265,8 @@ func formation(w,attacker,target) -> float:
 	return (1.15 if flank else 1.0)*(1.1 if strength>0 else 1.0)
 
 func armour_for(w,target) -> int:
+	if target.faction=="rival":
+		return w.rules.guard_armour
 	if target.faction=="wild":
 		return w.front.beasts[target.kind].armour+(5 if "plate" in target.wild.get("mods",[]) else 0)
 	if target==w.lord:
@@ -294,6 +298,8 @@ func inflict(w,source,target,ailment: String):
 				observe(w)
 
 func strike(w, attacker: Actor, target: Actor, power: float, bonus: int):
+	if target.faction=="rival" and not w.realms.hostile(target):
+		return
 	if target.hp<=0 or (attacker.faction=="wild" and protected_by_dome(w,target.cell)):
 		return
 	var r: Dictionary = w.rules
@@ -310,6 +316,8 @@ func strike(w, attacker: Actor, target: Actor, power: float, bonus: int):
 		kind = w.front.beasts[attacker.kind].damage
 		if attacker!=wolf:
 			ailment = w.front.beasts[attacker.kind].ailment
+	elif attacker.faction=="rival":
+		kind = "cut"
 	elif attacker!=w.lord and attacker.military():
 		var job: Dictionary = w.army.types[attacker.profession.id]
 		kind = job.damage
@@ -366,6 +374,8 @@ func finish_victim(w,attacker,target):
 		return
 	if target.faction=="player":
 		w.army.fall(w,target)
+	elif target.faction=="rival":
+		w.realms.fallen(w,target)
 	else:
 		w.food.log_event(w,target.full_name+" погибает","Потери")
 		w.paths.set_point_solid(target.cell,false)
@@ -377,9 +387,12 @@ func finish_victim(w,attacker,target):
 			w.front.enemies.erase(target)
 			if target.wild.raid and w.front.s.raid:
 				w.front.s.raid.slain += 1
-		if attacker==w.lord and attacker.talent.id=="feast":
-			var heal: int = attacker.change_health(attacker.talent.bonus)
-			w.food.log_event(w,"Кровавый пир  ·  +%d ОЗ" % heal,"Бой")
+	if target.faction!="player":
+		if attacker==w.lord:
+			w.realms.s.xp += 1
+			if attacker.has_gift("feast"):
+				var heal: int = attacker.change_health(attacker.gift_value("feast"))
+				w.food.log_event(w,"Кровавый пир  ·  +%d ОЗ" % heal,"Бой")
 		elif attacker and attacker.kind=="human" and attacker.military():
 			attacker.unit.deeds += 1
 	observe(w)
@@ -392,7 +405,7 @@ func intercept(w,source,target,origin := Vector2i.MAX):
 		var cell := Vector2i(Vector2(start).lerp(target.cell,float(i)/n).round())
 		if w.free_cell(cell) and cell!=w.lord.cell:
 			continue
-		for a in [w.lord,wolf]+w.residents+w.front.enemies:
+		for a in [w.lord,wolf]+w.residents+w.front.enemies+w.realms.guards:
 			if a!=source and a.hp>0 and a.cell==cell:
 				return a
 		if cell!=source.cell:
@@ -435,7 +448,7 @@ func check_action(w, action: String, cell: Vector2i) -> String:
 		return ""
 	if action in ["attack","strong"] and (not at(cell) or March.distance(p.cell,cell)!=1):
 		return "Сначала подойдите на соседнюю клетку"
-	if action=="roll" and (not w.free_cell(cell) or (p.cell-cell).length_squared()!=1):
+	if action=="roll" and (not w.free_cell(cell) or w.realms.blocked(w,cell) or (p.cell-cell).length_squared()!=1):
 		return "Выберите свободную клетку по направлению шага"
 	if action=="block" and weapon(w).guard==0:
 		return "Для блока экипируйте нож или топор"
@@ -503,7 +516,7 @@ func drops(w, nocturnal: bool,body := {}) -> Dictionary:
 
 func trophies(w, collector: Actor, nocturnal := false,body := {}) -> Dictionary:
 	var result := {}
-	var absolute: bool = collector==w.lord and collector.talent.get("id")=="loot"
+	var absolute: bool = collector==w.lord and collector.has_gift("loot")
 	for row in drops(w,nocturnal,body).values():
 		if absolute or rolls.randf()*100<float(row.chance):
 			result[row.id] = row.maximum if absolute else rolls.randi_range(1,row.maximum)
@@ -537,7 +550,7 @@ func extract(w, collector: Actor, cell: Vector2i):
 		w.food.log_event(w,"Трофеи на земле  ·  %d" % extra,"Проблемы",true)
 
 func end_turn(w):
-	for p in [w.lord,wolf]+w.residents+w.front.enemies:
+	for p in [w.lord,wolf]+w.residents+w.front.enemies+w.realms.guards:
 		if p.hp<=0:
 			continue
 		p.effects.slow = maxi(0,p.effects.slow-1)

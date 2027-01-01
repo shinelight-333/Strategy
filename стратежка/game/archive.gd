@@ -5,7 +5,7 @@ const QUICK := 5
 const AUTO := [6,7,8]
 const EXIT := 9
 const COUNT := 10
-const VERSION := 3
+const VERSION := 4
 const LIMIT := 16*1024*1024
 var directory: String
 var slots := []
@@ -40,7 +40,7 @@ func read_file(file: String) -> Dictionary:
 		return {"error":"Нет доступа к файлу"}
 	if f.get_length()<=40 or f.get_length()>LIMIT or f.get_buffer(4).get_string_from_ascii()!="STRZ":
 		return bad
-	if f.get_32() not in [1,2,VERSION]:
+	if f.get_32() not in [1,2,3,VERSION]:
 		return {"error":"Другая версия сохранения"}
 	var expected := f.get_buffer(32)
 	var payload := f.get_buffer(f.get_length()-40)
@@ -59,7 +59,23 @@ func read_slot(i: int) -> Dictionary:
 	var file := path(i)
 	if not FileAccess.file_exists(file) and FileAccess.file_exists(file+".bak"):
 		file += ".bak"
-	return read_file(file)
+	var record := read_file(file)
+	if record.has("meta") and FileAccess.file_exists(end_marker(record.meta.party)):
+		return {"error":"Эта партия завершена"}
+	return record
+
+func end_marker(party: String) -> String:
+	return directory.path_join("ended-"+party.sha256_text()+".flag")
+
+func end_party(party: String) -> bool:
+	if DirAccess.make_dir_recursive_absolute(directory)!=OK:
+		return false
+	var marker := FileAccess.open(end_marker(party),FileAccess.WRITE)
+	if not marker:
+		return false
+	marker.close()
+	refresh()
+	return true
 
 func refresh():
 	slots.clear()

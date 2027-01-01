@@ -125,6 +125,8 @@ static func issue(w, members: Array, action: String, target: Vector2i, running: 
 	if action not in TRAVEL and action not in ["rest","stop"] and action not in w.food.WORK:
 		return "Неизвестный приказ"
 	for p in members:
+		if p.order=="envoy" and action!="home":
+			return "Сначала отзовите посланника домой"
 		if p.life.revolt or (action in w.food.WORK and p.loyalty<w.rules.low_loyalty and randi_range(1,100)<=w.rules.refusal):
 			return p.first_name+" отказывается  ·  низкая лояльность"
 		if p.military() and (action in w.food.WORK or repeat_lord):
@@ -157,6 +159,8 @@ static func moving(p: Resident) -> bool:
 	return p.order in TRAVEL and p.hp>0 and not p.recovering and p.ap>=p.travel_cost(p.sprint)
 
 static func take_step(w, p: Resident, next: Vector2i) -> bool:
+	if w.realms.blocked(w,next) and p.order!="envoy":
+		return false
 	if p.needs_break(p.energy,p.sprint):
 		p.recovering = true
 		w.food.log_event(w,p.first_name+"  ·  отдых","Жители")

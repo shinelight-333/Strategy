@@ -137,9 +137,9 @@ func shop():
 		if buying and row.buy<=0:
 			continue
 		var x := 154+332*(i%2)
-		var y := 240+45*floori(i/2.0)
+		var y := 236+41*floori(i/2.0)
 		var active: bool = product==row.id
-		button("offer_"+row.id,Rect2(x,y,320,42),"",active)
+		button("offer_"+row.id,Rect2(x,y,320,39),"",active)
 		item_icon(row.id,Vector2(x+30,y+21),1.04)
 		label(Vector2(x+58,y+27),pack.catalog[row.id].title,16,PALE if active else ICE)
 		label(Vector2(x+284,y+27),"%d" % (row.buy if buying else row.sell),18,GOLD,true)

@@ -150,6 +150,9 @@ func run():
 		if not w.front.s.wins or w.lord.hp<=0 or w.front.s.core<=0 or w.front.s.major!=6:
 			quit(1)
 			return
+	if invasion and "war" in OS.get_cmdline_user_args() and not campaign():
+		quit(1)
+		return
 	if gui:
 		g.field.trails.clear()
 		g.field.positions.clear()
@@ -219,3 +222,51 @@ func stand():
 		if i%288==0:
 			print("Day ",w.cycle.number()," turn=",w.turn," troops=",e.troops(w).size()," stock=",w.food.stock," hp=",w.lord.hp," total=",w.residents.size())
 	print("First trial day ",w.cycle.number()," hp=",w.lord.hp," core=",w.front.s.core," lost_walls=",9-e.count("wall")," result=",w.front.s.report," soldiers=",e.troops(w).size())
+
+# Продолжение партии после победы над вторжением. Свиток получен за оборону.
+func campaign() -> bool:
+	var t: Dictionary = w.realms.s.towns.values().front()
+	var trade = w.realms.trade
+	var error: String = w.army.hire(w,"captain","unit_scroll")
+	if error!="":
+		print(error)
+		return false
+	var captain = w.residents.back()
+	buy("diplomat_book",1)
+	for p in w.residents:
+		if p.profession.id!="builder" and e.train(w,p,"diplomat")=="":
+			break
+	if not trade.diplomat(w):
+		print("Нет дипломата")
+		return false
+	print(trade.send(w,t))
+	for i in 200:
+		if t.contact and trade.diplomat(w) and not w.realms.s.missions:
+			break
+		supply()
+		w.finish_turn()
+	if not t.contact or not trade.diplomat(w):
+		print("Нет контакта ",t," ",w.realms.s.missions)
+		return false
+	print(trade.negotiate(w,t,"war"))
+	var squad := [captain]
+	for p in e.troops(w):
+		if p!=captain and w.March.distance(p.cell,captain.cell)<=w.rules.horn_range and squad.size()<w.army.limit(w,captain):
+			squad.append(p)
+	error = w.army.command(w,squad,"siege","wedge",t.cell)
+	if error!="":
+		print(error)
+		return false
+	print("Day ",w.cycle.number()," assault ",squad.size()," defenders ",t.army)
+	for i in 120:
+		if t.state=="fallen" or w.lord.hp<=0:
+			break
+		supply()
+		w.finish_turn()
+	if t.state!="fallen":
+		print("Штурм не удался ",t," HP ",w.lord.hp)
+		for p in squad:
+			print(p.cell,p.hp,p.task,p.order)
+		return false
+	print("Day ",w.cycle.number()," turn ",w.turn," ",w.realms.decide(w,t,true))
+	return w.lord.hp>0 and w.lord.inherited.size()==1 and w.lord.inherited[0].id==t.gift and w.realms.owned().size()==1

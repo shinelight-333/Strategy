@@ -1,6 +1,6 @@
 extends "res://game/day_ui.gd"
 
-const PAGES := {"overview":"Владение","people":"Жители","mine":"Добыча","works":"Стройка","army":"Гарнизон","defense":"Оборона  End"}
+const PAGES := {"overview":"Владение","people":"Жители","mine":"Добыча","works":"Стройка","army":"Гарнизон","defense":"Оборона  End","neighbors":"Соседи"}
 const PER_LIST := 7
 var estate = world.estate
 var estate_page := ""
@@ -12,6 +12,7 @@ var move_from := Vector2i.MAX
 var mine_cell := Vector2i.MAX
 var picked := []
 var list_start := 0
+var project_page := 0
 var old_zoom := 1
 var old_grid := false
 var drawing := false
@@ -123,6 +124,9 @@ func estate_action(id: String):
 		start_plan(estate.s.sites[source].id,source)
 		return
 	match id:
+		"projects_prev","projects_next":
+			project_page += -1 if id=="projects_prev" else 1
+			return
 		"close":
 			estate_page = ""
 			return
@@ -213,7 +217,7 @@ func start_plan(id: String, source := Vector2i.MAX):
 	old_zoom = zoom
 	old_grid = grid
 	territory = true
-	focus = Vector2.ZERO if source==Vector2i.MAX else iso(source)
+	focus = iso(world.plot_center()) if source==Vector2i.MAX else iso(source)
 	grid = true
 	zoom = 0
 	buttons.clear()
@@ -300,13 +304,13 @@ func _draw():
 		return
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("031224a0"))
 	panel(Rect2(67,51,1306,706))
-	label(Vector2(111,107),"Первое испытание",30,GOLD)
+	label(Vector2(111,107),"Первая война",30,GOLD)
 	label(Vector2(548,105),"%s ранг   ·   День %d   ·   %s" % [world.ranks[estate.s.rank].title,world.cycle.number(),world.cycle.stamp(world.cycle.minutes)],19,ICE)
 	label(Vector2(1030,104),"Золото   %d" % stores.gold,18,GOLD)
 	button("close",Rect2(1184,75,151,45),"Закрыть  Esc")
 	for i in PAGES.size():
 		var tab: String = PAGES.keys()[i]
-		button(tab,Rect2(105+i*205,141,198,49),PAGES[tab],tab==estate_page)
+		button(tab,Rect2(105+i*175,141,169,49),PAGES[tab],tab==estate_page)
 	estate_hover = ""
 	match estate_page:
 		"overview": overview()
@@ -314,6 +318,7 @@ func _draw():
 		"mine": mine_page()
 		"works": works_page()
 		"defense": call("defense_page")
+		"neighbors": call("neighbors_page")
 	draw_line(Vector2(107,684),Vector2(1330,684),FRAME)
 	var hint: String = {
 		"overview":"Книга строителя встречается на новых залежах и у волка. Чертёж колодца продаётся в магазине B.",
@@ -321,6 +326,7 @@ func _draw():
 		"mine":"В «Жителях» отметьте работников, затем выберите залежь. За границей купол не защищает.",
 		"works":"Место выбирается на карте. После закладки назначьте строителей. На очереди они работают сообща.",
 		"army":"Отметьте бойцов и откройте «Оборона» для управления отрядом, экипировкой и наймом.",
+		"neighbors":"Выберите жителя для обучения или отряд в гарнизоне. После приказа закройте окно и продолжайте ходы.",
 		"defense":"Выберите бойцов в гарнизоне или ученика в «Жителях». End возвращает на карту."
 	}[estate_page]
 	label(Vector2(720,723),estate_hover if estate_hover!="" else estate_note if estate_note!="" else hint,17,GOLD if estate_note!="" else MUTED,true)
@@ -371,7 +377,7 @@ func roster_page():
 		button("pick:"+str(p.uid),Rect2(110,y,830,44),"",p.uid in picked)
 		p.profession.art.portrait(self,p.look,Vector2(139,y+21),28)
 		label(Vector2(171,y+28),p.full_name,16)
-		label(Vector2(347,y+28),"Герой" if p.unit.hero else p.profession.title,14 if p.profession.id=="captain" else 16,GOLD if p.unit.hero else ICE)
+		label(Vector2(347,y+28),"Герой" if p.unit.hero else p.profession.title,14 if p.profession.title.length()>14 else 16,GOLD if p.unit.hero else ICE)
 		label(Vector2(493,y+28),p.task,16)
 		var status := "Спит" if p.life.sleeping else "Жажда" if p.life.thirst else "Голод" if p.life.hunger else "Опасно" if not p.life.safe else "В норме"
 		label(Vector2(688,y+28),"%s    ·    %s    ·    %d" % ["Дом" if p.life.housed else "Улица",status,p.loyalty],15,RED if status!="В норме" else MUTED)
@@ -433,13 +439,18 @@ func works_page():
 	var s: Dictionary = estate.s
 	label(Vector2(119,242),"Проект",19,GOLD)
 	label(Vector2(351,242),"Дерево       Камень      Работа",16,ICE)
-	for i in estate.projects.size():
-		var id: String = estate.projects.keys()[i]
+	var start := project_page*PER_LIST
+	var projects: Array = estate.projects.keys().slice(start,start+PER_LIST)
+	button("projects_prev",Rect2(228,211,42,33),"‹",false,start>0)
+	button("projects_next",Rect2(297,211,42,33),"›",false,start+PER_LIST<estate.projects.size())
+	label(Vector2(283,234),str(project_page+1),16,PALE,true)
+	for i in projects.size():
+		var id: String = projects[i]
 		var spec: Dictionary = estate.projects[id]
 		var y: int = 252+i*41
 		var error: String = estate.requirement(world,id)
 		button("build:"+id,Rect2(110,y,596,38),"",false,error=="")
-		label(Vector2(133,y+25),spec.title,18,PALE if error=="" else MUTED)
+		label(Vector2(133,y+25),spec.title,15,PALE if error=="" else MUTED)
 		for j in 3:
 			var n: int = spec.work if j==2 else estate.cost(world,id,["logs","stone"][j])
 			label(Vector2(381+j*98,y+25),str(n),17,GOLD,true)
@@ -458,7 +469,7 @@ func works_page():
 		var site: Dictionary = s.sites[cell]
 		var spec: Dictionary = estate.projects[site.id]
 		var y: int = 259+i*46
-		label(Vector2(748,y+27),spec.title+"  "+str(cell),14 if site.id=="altar" else 16)
+		label(Vector2(748,y+27),spec.title+"  "+str(cell),13 if spec.title.length()>14 else 16)
 		label(Vector2(981,y+27),"ОЗ %d" % site.hp if site.done else "%d / %d" % [site.progress,spec.work],16,GOLD if site.done else ICE)
 		button("move:"+str(i+list_start),Rect2(1127,y,193,39),"Перенести")
 	if cells.is_empty():
@@ -467,8 +478,8 @@ func works_page():
 	button("next",Rect2(1181,602,137,47),"›",false,list_start+PER_LIST<cells.size())
 	label(Vector2(1030,634),"На карте   ·   %d" % cells.size(),17,ICE,true)
 	if pointer.x>=110 and pointer.x<706:
-		for id in estate.projects:
-			var i: int = estate.projects.keys().find(id)
+		for id in projects:
+			var i: int = projects.find(id)
 			if Rect2(110,252+i*41,596,38).has_point(pointer):
 				var reason: String = estate.requirement(world,id)
 				if reason!="":
