@@ -25,11 +25,11 @@ func near_body() -> bool:
 func encounter_at(pos: Vector2) -> Dictionary:
 	var cell := cursor_cell()
 	if fight.seen:
-		var d: Vector2 = field.to_local(pos)-field.wolf_position()
+		var d: Vector2 = on_map(pos)-field.wolf_position()
 		if cell==fight.wolf.cell or (absf(d.x)<41 and d.y<9 and d.y> -54):
 			return {"id":"attack","cell":fight.wolf.cell}
 	for body in fight.bodies:
-		var offset: Vector2 = field.to_local(pos)-field.encounter_position(body.cell)
+		var offset: Vector2 = on_map(pos)-field.encounter_position(body.cell)
 		if cell==body.cell or (absf(offset.x)<41 and offset.y<9 and offset.y> -34):
 			return {"id":"extract","cell":body.cell}
 	return {}
@@ -99,7 +99,7 @@ func _draw():
 		draw_rect(Rect2(Vector2.ZERO,SIZE),Color("041426bb"))
 		panel(Rect2(454,274,532,239))
 		label(Vector2(720,341),"Лорд погиб",34,RED,true)
-		label(Vector2(720,384),"Ход %d  ·  Сохранения появятся в 0.1.6" % (world.turn+1),18,PALE,true)
+		label(Vector2(720,384),"Ход %d" % (world.turn+1),18,PALE,true)
 		button("restart",Rect2(551,419,338,59),"Начать новую партию   ↵",true)
 		return
 	super()

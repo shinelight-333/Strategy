@@ -1,0 +1,125 @@
+extends RefCounted
+
+# Только изменяемые данные. Таблицы, графика, сигналы и пути создаются заново.
+const ACTOR := "uid kind full_name faction cell stats rank talent hp max_hp energy max_energy ap round_ap round_number activity tie_break broken_axes"
+const PERSON := ACTOR+" first_name female age loyalty mastery features traits potential equipment look order target destination sprint recovering blocked cargo logs fetching waiting mimic cutting delivering harvesting finish_source axe"
+const FIELDS := {
+	"map":"objects placed turn dome_end lord_active groups summoned work",
+	"lord":ACTOR, "wolf":ACTOR,
+	"food":"ripe growth ground stock journal history",
+	"wood":"trees ground stock rack next_id bonus_remainder revision",
+	"logistics":"yards serial ages",
+	"inventory":"items house ground worn preferred active_tool serial hotbar keys",
+	"supplies":"remaining gold", "scout":"known",
+	"battle":"seen alerts rest dodge guard bodies retreat den kills siege last_hit",
+	"view":"zoom running folded grid ui route auto_goal menu_target until_dawn disabled_categories journal_folded show_zones sprint"
+}
+
+static func parts(g) -> Dictionary:
+	var w = g.world
+	return {"map":w,"lord":w.lord,"wolf":w.battle.wolf,"food":w.food,"wood":w.wood,
+		"logistics":w.logistics,"inventory":w.inventory,"supplies":w.supplies,
+		"scout":w.scout,"battle":w.battle,"view":g}
+
+static func collect(source, fields: String) -> Dictionary:
+	var data := {}
+	for key in fields.split(" "):
+		data[key] = source.get(key)
+	return data
+
+static func apply_fields(target, fields: String, data) -> bool:
+	if not data is Dictionary:
+		return false
+	for key in fields.split(" "):
+		var current = target.get(key)
+		if not data.has(key) or typeof(current)!=typeof(data[key]):
+			return false
+		if current is Array:
+			current.assign(data[key])
+		else:
+			target.set(key,data[key])
+	return true
+
+# Зоны с одним номером до и после замены приказа могут быть разными объектами.
+static func index_zone(pool: Array, zone: Dictionary) -> int:
+	for i in pool.size():
+		if is_same(pool[i],zone):
+			return i
+	pool.append(zone)
+	return pool.size()-1
+
+static func capture(g) -> Dictionary:
+	var w = g.world
+	var data := {"zones":[],"saved":{},"people":[],"random":w.battle.rolls.state}
+	var objects := parts(g)
+	for key in FIELDS:
+		data[key] = collect(objects[key],FIELDS[key])
+	for id in w.logistics.saved:
+		data.saved[id] = index_zone(data.zones,w.logistics.saved[id])
+	for p in w.residents:
+		var record := collect(p,PERSON)
+		record.job = p.profession.id
+		record.zone = index_zone(data.zones,p.zone)
+		record.replacement = p.replacement.duplicate()
+		if record.replacement.has("area"):
+			record.replacement.area = index_zone(data.zones,record.replacement.area)
+		data.people.append(record)
+	return data
+
+static func actor_ok(w, p) -> bool:
+	return w.MAP.has_point(p.cell) and p.stats.size()==p.STATS.size()
+
+static func valid_zone(data: Dictionary, i) -> bool:
+	return i is int and i>=0 and i<data.zones.size() and data.zones[i] is Dictionary
+
+# Всегда разворачиваем в новой сцене. При ошибке действующая партия остаётся на месте.
+static func restore(g, data: Dictionary) -> bool:
+	if not (data.get("zones") is Array and data.get("saved") is Dictionary and data.get("people") is Array and data.get("random") is int):
+		return false
+	var w = g.world
+	var objects := parts(g)
+	for key in FIELDS:
+		if not apply_fields(objects[key],FIELDS[key],data.get(key)):
+			return false
+	if not actor_ok(w,w.lord) or not actor_ok(w,w.battle.wolf) or w.lord.hp<=0 or w.battle.seen or w.turn<0:
+		return false
+	if not w.lord.talent.has_all(["id","title","description","rank","bonus"]) or not g.ui.has_all(g.ui_options.keys()) or g.zoom not in [0,1,2]:
+		return false
+	for id in data.saved:
+		if not valid_zone(data,data.saved[id]):
+			return false
+		w.logistics.saved[id] = data.zones[data.saved[id]]
+	for record in data.people:
+		var p = w.Resident.new(w.rules)
+		if not apply_fields(p,PERSON,record) or not actor_ok(w,p) or not w.professions.has(record.get("job")):
+			return false
+		p.cycle = w.cycle
+		p.profession = w.professions[record.job]
+		if not valid_zone(data,record.get("zone")) or not record.get("replacement") is Dictionary:
+			return false
+		p.zone = data.zones[record.zone]
+		p.replacement = record.replacement.duplicate()
+		if p.replacement.has("area"):
+			if not valid_zone(data,p.replacement.area):
+				return false
+			p.replacement.area = data.zones[p.replacement.area]
+		w.residents.append(p)
+	w.battle.rolls.state = data.random
+	w.cycle.minutes = w.rules.start_minutes+w.elapsed()
+	w.scout.rebuild(w.MAP)
+	w.paths.fill_solid_region(w.MAP,false)
+	for cell in w.objects:
+		if not cell is Vector2i or not w.MAP.has_point(cell):
+			return false
+		w.paths.set_point_solid(cell)
+	for id in w.placed:
+		if not w.buildings.has(id) or not w.placed[id] is Vector2i:
+			return false
+		if id!="dome" or w.dome_end!=0:
+			w.paths.fill_solid_region(w.footprint(id,w.placed[id]))
+	for p in [w.battle.wolf]+w.residents:
+		if p.hp>0:
+			w.paths.set_point_solid(p.cell)
+	g.modal = false
+	g.remaining = 0
+	return true

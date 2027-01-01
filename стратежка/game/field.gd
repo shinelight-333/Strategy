@@ -473,7 +473,7 @@ func draw_names(people: Array):
 			var placed := false
 			for offset in [Vector2(-22,0),Vector2(22,0),Vector2(0,-62),Vector2(-94,-48),Vector2(94,-48),Vector2(0,-115)]:
 				var shifted := Rect2(bounds.position+offset,bounds.size)
-				if to_global(shifted.position).y<game.top_edge():
+				if (transform*shifted.position).y<game.top_edge():
 					continue
 				if not taken.any(func(rect): return rect.intersects(shifted)):
 					draw_line(head,head+offset,Color(ICE,0.65),1.5,true)

@@ -133,3 +133,4 @@ flask_minutes,480
 consume_ap,10
 initial_gold,60
 leather_armour,4
+autosave_minutes,10

@@ -14,7 +14,8 @@ func _ready():
 	world.danger.connect(danger_alert)
 	world.resident_lost.connect(lost_person)
 	field.z_index = -1
-	field.position = CENTER
+	field.hero_pos = iso(world.lord.cell)
+	field.position = CENTER-field.hero_pos
 	var forest := Forest.new()
 	forest.world = world
 	forest.show_behind_parent = true
@@ -87,7 +88,10 @@ func _process(delta: float):
 		center.y = 164
 	elif not world.residents.is_empty() and not folded:
 		center.y = 253+(field_bottom()-522)*0.5
-	field.position = center-focus*field.scale
+	if pinned_hud() and scale.y!=1.0:
+		center.y = to_global(Vector2(0,(top_edge()+field_bottom())*0.5)).y
+	field.scale /= scale
+	field.position = to_local(center)-focus*field.scale
 	refresh_preview()
 	update_maps()
 	field.queue_redraw()
@@ -300,7 +304,7 @@ func _input(event):
 func portal_hit() -> bool:
 	if not world.placed.has("portal") or not world.residents.is_empty():
 		return false
-	var local: Vector2 = field.to_local(pointer)-iso(world.placed.portal)
+	var local: Vector2 = on_map(pointer)-iso(world.placed.portal)
 	var width: float = world.buildings.portal.width
 	return ((local+Vector2(0,width*0.32))/(Vector2(0.31,0.42)*width)).length_squared() <= 1.0
 

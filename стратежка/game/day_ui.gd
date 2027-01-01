@@ -157,7 +157,12 @@ func shop():
 	draw_line(Vector2(147,657),Vector2(1293,657),FRAME)
 	label(Vector2(720,704),trade_note if trade_note!="" else "Цены за штуку в золотых монетах. Обмен мгновенный, из личного инвентаря.",18,GOLD if trade_note!="" else PALE,true)
 
+func pinned_hud() -> bool:
+	return super() and not bag_open and not shop_open
+
 func _draw():
+	if preview_only:
+		return
 	super()
 	if world.lord.hp<=0:
 		return
@@ -184,10 +189,17 @@ func _draw():
 			label(Vector2(336,y+60),"Запаса на %d ч %02d мин" % [floori(minutes/60.0),minutes%60] if minutes else "Истощение  ·  скоро потеря ОЗ",16,ICE)
 	button("market",Rect2(22,y+93,124,32),"Магазин B")
 	button("dawn",Rect2(153,y+93,141,32),"До утра   Y",until_dawn>0)
+	var menu_y := y+141+(47 if world.lord.fogged and not compact_hud() else 0)
+	button("pause",Rect2(21,menu_y,136,33),"Меню   F10")
+	if compact_hud():
+		button("history",Rect2(166,menu_y,129,33),"Журнал   K")
 	if world.lord.fogged:
-		panel(Rect2(10,y+140,298,43))
-		label(Vector2(159,y+168),"Багровый туман   ·   штрафы",16,RED,true)
-		if Rect2(10,y+140,298,43).has_point(pointer):
+		if compact_hud():
+			label(Vector2(321,y+31),"Багровый туман",16,RED,false,true)
+		else:
+			panel(Rect2(10,y+140,298,43))
+			label(Vector2(159,y+168),"Багровый туман   ·   штрафы",16,RED,true)
+		if (Rect2(321,y+9,160,40) if compact_hud() else Rect2(10,y+140,298,43)).has_point(pointer):
 			panel(Rect2(318,y+140,388,82))
 			label(Vector2(336,y+171),"Обзор %d кл.     Шаг %d ОД     Бег %d ОД" % [world.cycle.visibility(world,world.lord),world.lord.travel_cost(false),world.lord.travel_cost(true)],16,PALE)
 			label(Vector2(336,y+199),"Сила −%d%%     Восстановление −%d%%" % [roundi(100*(1-world.rules.mist_strength)),roundi(100*(1-world.rules.mist_recovery))],16,RED)

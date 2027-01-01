@@ -1,12 +1,10 @@
-extends "res://game/painting.gd"
+extends "res://game/panels.gd"
 
 const World = preload("res://game/world.gd")
 const SIZE := Vector2(1440,810)
 const CENTER := Vector2(720,352)
 const ZOOMS := [0.65, 1.0, 1.55]
-const FRAME := Color("2188a2")
-const NAVY := Color("07172df5")
-const RED := Color("ff9980")
+
 const Resident = preload("res://game/resident.gd")
 var world := World.new()
 var selected: Resident
@@ -49,11 +47,11 @@ var running := false
 var territory := false
 var build := ""
 var route: Array[Vector2i] = []
-var buttons := {}
+var preview_only := false
 var notice := ""
 var timeout := 0.0
 var dev := false
-var pointer := Vector2.ZERO
+
 var field
 var ui_options := world.table("interface")
 var ui := default_ui()
@@ -76,8 +74,17 @@ func ui_scale(id: String) -> float:
 func bottom_edge() -> int:
 	return 810-roundi(150*maxf(ui_scale("info"),maxf(ui_scale("mini"),ui_scale("actions"))))
 
+func pinned_hud() -> bool:
+	return not (modal or results or details or arrival>=0 or zone_open or overlay!="" or context.has_area() or object_open or desk!="")
+
+func header_y() -> float:
+	return SIZE.y*(1.0-1.0/scale.y) if pinned_hud() else 0.0
+
 func top_edge() -> int:
-	return roundi(48*ui_scale("header"))
+	return roundi(header_y()+48*ui_scale("header"))
+
+func compact_hud() -> bool:
+	return field_bottom()-top_edge() < (350 if world.lord.fogged else 300)
 
 # Рисование, наведение и нажатие используют одно преобразование панели.
 func start_panel(id: String, anchor: Vector2, shift := Vector2.ZERO):
@@ -97,11 +104,14 @@ func end_panel():
 	panel_transform = Transform2D.IDENTITY
 	draw_set_transform_matrix(panel_transform)
 
+func on_map(point: Vector2) -> Vector2:
+	return field.transform.affine_inverse()*point
+
 func cursor_cell() -> Vector2i:
-	return unproject(field.to_local(pointer))
+	return unproject(on_map(pointer))
 
 func resource_at() -> Vector2i:
-	var local: Vector2 = field.to_local(pointer)
+	var local: Vector2 = on_map(pointer)
 	var cell := cursor_cell()
 	if not world.scout.known.has(cell):
 		return world.MAP.end
@@ -145,34 +155,13 @@ func field_bottom() -> int:
 	return bottom_edge()-roundi((41 if folded else 138)*ui_scale("roster"))
 
 func over_field() -> bool:
-	return pointer.y > top_edge() and pointer.y < field_bottom() and pointer.x >= 0 and pointer.x < SIZE.x
-
-func panel(rect: Rect2):
-	draw_rect(rect,NAVY)
-	draw_rect(rect.grow(-2),FRAME,false,1)
-	draw_rect(rect.grow(-6),Color("194263"),false,1)
-	for x in [-1,1]:
-		for y in [-1,1]:
-			var p := rect.get_center()+(rect.size/2-Vector2(6,6))*Vector2(x,y)
-			diamond(p,Vector2(4,4),ICE)
-			draw_line(p,p-Vector2(21*x,0),ICE,1.3)
-			draw_line(p,p-Vector2(0,13*y),ICE,1.3)
-
-func button(id: String, rect: Rect2, title: String, active := false, enabled := true):
-	active = active and enabled
-	var hover := enabled and rect.has_point(pointer)
-	if enabled:
-		buttons[id] = rect
-	draw_rect(rect,Color("155168") if active or hover else Color("102b47"))
-	draw_rect(rect,ICE if active or hover else FRAME if enabled else Color("203551"),false,1.5)
-	label(rect.get_center()+Vector2(0,6),title,17,GOLD if active else PALE if enabled else Color("7495a9"),true)
-
+	return pointer.y > top_edge() and pointer.y < field_bottom() and Rect2(Vector2.ZERO,SIZE).has_point(to_global(pointer))
 func _draw():
 	buttons.clear()
 	if modal:
 		awakening()
 		return
-	start_panel("header",Vector2(720,0))
+	start_panel("header",Vector2(720,0),Vector2(0,header_y()))
 	header()
 	end_panel()
 	if zone_open or overlay=="yard":
@@ -384,8 +373,14 @@ func hint():
 		line = notice
 	var y := field_bottom()-49
 	if line != "":
-		draw_rect(Rect2(355,y,730,38),Color("07172bdb"))
-		label(Vector2(720,y+25),line,17,GOLD if timeout>0 else PALE,true)
+		var left := maxf(320,to_local(Vector2.ZERO).x+8)
+		var right := minf(1110,to_local(SIZE).x-8)
+		var width := minf(730,right-left)
+		var mid := clampf(720,left+width/2,right-width/2)
+		var line_width := ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+		var text_size := mini(17,floori(17*(width-14)/maxf(1,line_width)))
+		draw_rect(Rect2(mid-width/2,y,width,38),Color("07172bdb"))
+		label(Vector2(mid,y+25),line,text_size,GOLD if timeout>0 else PALE,true)
 	if Input.is_physical_key_pressed(KEY_I) or lord_rect.has_point(pointer):
 		draw_set_transform(Vector2(0,field_bottom()-660))
 		panel(Rect2(278,390,566,216))

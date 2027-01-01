@@ -81,7 +81,7 @@ func person_at(point: Vector2):
 	var best := INF
 	var hit
 	for p in world.residents:
-		var delta: Vector2 = field.to_local(point)-field.person_position(p)
+		var delta: Vector2 = on_map(point)-field.person_position(p)
 		if absf(delta.x)<=24 and delta.y>=-80 and delta.y<=8:
 			var score := (delta+Vector2(0,34)).length_squared()
 			if score<best:
@@ -96,7 +96,7 @@ func pick_map(additive: bool, double: bool):
 	var hit = person_at(pointer)
 	if bounds.size.length()>6 or (double and hit):
 		for p in world.residents:
-			var point: Vector2 = field.to_global(field.person_position(p)-Vector2(0,35))
+			var point: Vector2 = field.transform*(field.person_position(p)-Vector2(0,35))
 			if point.y<top_edge() or point.y>=field_bottom() or point.x<0 or point.x>=SIZE.x:
 				continue
 			if (double and hit and p.profession.id==hit.profession.id) or bounds.has_point(point):

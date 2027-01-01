@@ -14,7 +14,7 @@ func _draw():
 		return
 	if zone_open:
 		return
-	if not world.residents.is_empty() or world.battle.seen or world.battle.wolf.hp==0 or world.turn>0 or world.supplies.gold!=world.rules.initial_gold:
+	if not compact_hud() and (not world.residents.is_empty() or world.battle.seen or world.battle.wolf.hp==0 or world.turn>0 or world.supplies.gold!=world.rules.initial_gold):
 		start_panel("journal",Vector2(0,field_bottom()))
 		draw_journal()
 		end_panel()
@@ -140,7 +140,7 @@ func object_panel():
 	var near := world.March.distance(world.lord.cell,menu_target)<=1
 	var ready := world.can_work(action,menu_target)
 	var have := world.lord.axe>0
-	var pos := Vector2(26 if field.to_global(iso(menu_target)).x>800 else 1014,63)
+	var pos := Vector2(26 if (field.transform*iso(menu_target)).x>800 else 1014,63)
 	panel(Rect2(pos,Vector2(402,420)))
 	var title := "Ягодный куст" if berries else world.wood.title(menu_target)
 	if berries:

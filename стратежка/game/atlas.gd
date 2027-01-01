@@ -41,7 +41,7 @@ func point(cell: Vector2i) -> Vector2:
 	return mid+iso(cell)*factor
 
 func cell_at(screen: Vector2) -> Vector2i:
-	return unproject((to_local(screen)-mid)/factor)
+	return unproject((to_local(game.to_global(screen))-mid)/factor)
 
 func person_at(screen: Vector2):
 	if not game.ui.residents or small:
@@ -49,17 +49,17 @@ func person_at(screen: Vector2):
 	var near
 	var best := 12.0
 	for p in w.residents:
-		var distance := point(p.cell).distance_to(to_local(screen))
+		var distance := point(p.cell).distance_to(to_local(game.to_global(screen)))
 		if distance<best:
 			best = distance
 			near = p
 	return near
 
 func zoom_at(change: int, screen: Vector2):
-	var before := (to_local(screen)-mid)/factor
+	var before := (to_local(game.to_global(screen))-mid)/factor
 	level = clampi(level+change,0,2)
 	layout()
-	var after := (to_local(screen)-mid)/factor
+	var after := (to_local(game.to_global(screen))-mid)/factor
 	pan(before-after)
 
 func pan(delta: Vector2):
@@ -145,8 +145,8 @@ func _draw():
 		draw_circle(point(w.lord.cell),3.7,GOLD)
 	else:
 		sprite(LORD,point(w.lord.cell)+Vector2(0,3),32 if level>0 else 21)
-	var upper := Vector2(0,game.top_edge())
-	var view := Rect2(mid+game.field.to_local(upper)*factor,Vector2(1440,game.field_bottom()-upper.y)*factor/game.field.scale.x)
+	var upper := Vector2(game.to_local(Vector2.ZERO).x,game.top_edge())
+	var view := Rect2(mid+game.on_map(upper)*factor,Vector2(1440/game.scale.x,game.field_bottom()-upper.y)*factor/game.field.scale.x)
 	draw_rect(view,Color("ffffff0b"),true)
 	draw_rect(view,Color("ffffffcc"),false,1 if small else 2)
 	if small:
