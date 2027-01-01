@@ -38,7 +38,7 @@ func draw_routes():
 	var anchors := {}
 	for p in game.preview:
 		var slot: Dictionary = game.preview[p]
-		var anchor: Vector2i = game.cursor_cell() if game.targeting else world.lord.cell if p.order=="follow" else p.target
+		var anchor: Vector2i = slot.get("anchor",game.cursor_cell() if game.targeting else world.lord.cell if p.order=="follow" else p.target)
 		anchors[anchor] = true
 		var tint := GOLD if p==game.selected else ICE
 		var last := iso(p.cell)
@@ -55,6 +55,58 @@ func draw_routes():
 	for anchor in anchors:
 		diamond(iso(anchor),TILE,Color(GOLD,0.24),GOLD,3)
 
+func draw_zone(zone: Dictionary):
+	var r: int = zone.radius
+	for x in range(-r,r+1):
+		for y in range(-r,r+1):
+			var cell: Vector2i = zone.center+Vector2i(x,y)
+			if not world.MAP.has_point(cell) or not world.food.inside(world,zone,cell):
+				continue
+			var point := iso(cell)
+			diamond(point,TILE,Color("ffb42123"),Color("ffdc702f"))
+			for dir in [Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]:
+				if not world.MAP.has_point(cell+dir) or not world.food.inside(world,zone,cell+dir):
+					var edge := point+iso(dir)*0.5
+					var side := Vector2(1,-1) if dir.x else Vector2.ONE
+					draw_line(edge-side*TILE*0.5,edge+side*TILE*0.5,GOLD,2.4,true)
+	diamond(iso(zone.center),TILE,Color("ffdb5533"),GOLD,3)
+
+func draw_supplies():
+	var food = world.food
+	var hover: Vector2i = game.resource_at()
+	if game.zone_open:
+		draw_zone(food.make_zone(game.zone_center,game.allow_outside))
+	elif game.selected and not game.details and not game.results:
+		var zones := []
+		for p in game.members:
+			if not p.zone.is_empty() and p.zone not in zones:
+				zones.append(p.zone)
+				draw_zone(p.zone)
+	var offsets := [Vector2(-16,-11),Vector2(-5,-19),Vector2(9,-24),Vector2(18,-12),Vector2(2,-6)]
+	for cell in food.ripe:
+		var pos := iso(cell)
+		if not Rect2(-90,-90,1620,1000).has_point(to_global(pos)):
+			continue
+		var amount: int = food.ripe[cell]
+		oval(pos+Vector2(3,3),Vector2(33,9),Color("0e304b66"))
+		for i in range(-2,3):
+			var leaf := pos+Vector2(9*i,-18+absi(i)*5)
+			draw_circle(leaf,14,Color("105342"),true,-1,true)
+			draw_circle(leaf-Vector2(1,6),10,Color("218657"),true,-1,true)
+			draw_circle(leaf-Vector2(4,10),5,Color("4cb054"),true,-1,true)
+		if game.work_mode=="gather" and amount>0 and not game.zone_open:
+			diamond(pos,TILE*1.35,Color("85ffe832"),ICE,2)
+		if game.over_field() and not game.zone_open and not game.modal and hover==cell:
+			diamond(pos,TILE*1.42,Color("ffee7831"),GOLD,2)
+		for i in ceili(float(amount)*offsets.size()/world.rules.berry_max):
+			var dot: Vector2 = pos+offsets[i]
+			draw_circle(dot,5,Color("ef3432"),true,-1,true)
+			draw_circle(dot-Vector2(1,2),1.8,Color("ff9866"))
+	for cell in food.ground:
+		var pos := iso(cell)+Vector2(24,12)
+		supply_icon(0,pos,35)
+		label(pos+Vector2(19,1),str(food.ground[cell]),16,GOLD,true,true)
+
 func _draw():
 	var focus: Vector2i = game.cursor_cell()
 	var build: String = game.build
@@ -67,7 +119,7 @@ func _draw():
 			draw_circle(Vector2.ZERO,land.x,Color(0.1,1,1,glow*3/w),false,w,true)
 		draw_circle(Vector2.ZERO,land.x,Color("d4ffff"),false,1.8,true)
 		draw_set_transform(Vector2.ZERO)
-	if game.grid or build != "" or game.territory:
+	if game.grid or build != "" or game.territory or game.work_mode!="":
 		diamond(Vector2.ZERO, land, Color("a6ffec0d"), ICE, 2)
 		if game.grid:
 			for i in range(1,world.plot.size.x):
@@ -75,7 +127,8 @@ func _draw():
 				for sign_x in [-1,1]:
 					var start := Vector2(sign_x*land.x*(1-t),-land.y*t)
 					draw_line(start,start+Vector2(-sign_x*land.x,land.y),Color("ccfff344"),1,true)
-	if game.over_field() and not game.modal and (not game.inspecting() or game.targeting):
+	draw_supplies()
+	if game.over_field() and not game.modal and not game.zone_open and (not game.inspecting() or game.targeting):
 		if build == "" and world.MAP.has_point(focus):
 			diamond(iso(focus),TILE,Color("e9ffef2d"),PALE if world.free_cell(focus) else Color.SALMON,1.5)
 		elif build != "":
@@ -153,6 +206,10 @@ func draw_resident(person):
 	oval(pos,Vector2(26,8),Color("173533aa"))
 	var bob := absf(sin(clock*21))*4 if trails.has(person) else 0.0
 	person.profession.art.figure(self,person.look,pos+Vector2(0,3-bob),78.0*minf(1,0.5+t*3))
+	if person.cargo>0:
+		supply_icon(0,pos+Vector2(-13,-12-bob),30)
+	elif person.recovering or person.order=="rest":
+		label(pos+Vector2(19,-61),"Z",17,GOLD,true,true)
 func draw_names(people: Array):
 	var taken := [Rect2(hero_pos-Vector2(39,155),Vector2(78,163))]
 	var hover = game.person_at(game.pointer) if game.over_field() and not game.details else null

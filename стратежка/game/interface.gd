@@ -13,6 +13,11 @@ var selected: Resident
 var members := []
 var arrivals := []
 var targeting := false
+var work_mode := ""
+var zone_open := false
+var zone_center := Vector2i.ZERO
+var allow_outside := false
+var journal_folded := false
 var sprint := false
 var preview := {}
 var preview_text := ""
@@ -39,6 +44,20 @@ var field
 
 func cursor_cell() -> Vector2i:
 	return unproject(field.to_local(pointer))
+
+func resource_at() -> Vector2i:
+	var local: Vector2 = field.to_local(pointer)
+	var cell := cursor_cell()
+	for pile in world.food.ground:
+		if (local-iso(pile)-Vector2(23,-1)).length()<=18:
+			return pile
+	if world.food.ripe.has(cell) or world.food.ground.has(cell):
+		return cell
+	for bush in world.food.ripe:
+		var offset := local-iso(bush)
+		if absf(offset.x)<=28 and offset.y>=-33 and offset.y<=7:
+			return bush
+	return cell
 
 func field_bottom() -> int:
 	if world.residents.is_empty() or results or details or arrival >= 0:
@@ -78,12 +97,19 @@ func _draw():
 	var status := "Лесная поляна"
 	if world.placed.has("house"):
 		status = "Владение   /   " + world.ranks.wood.title + " ранг"
-	label(Vector2(52,31),status,19,GOLD)
 	if world.residents.is_empty() or arrival >= 0:
+		label(Vector2(52,31),status,19,GOLD)
 		label(Vector2(402,30),"Ядро   %d       Свитки   %d" % [int(world.inventory.has("Ядро территории")),world.buildings.size()-world.placed.size()],18)
 	else:
 		var idle := world.residents.filter(func(p): return p.order=="").size()
-		label(Vector2(402,30),"Жители   %d       Свободны   %d" % [world.residents.size(),idle],18)
+		label(Vector2(48,21),"Владение",15,GOLD)
+		label(Vector2(48,39),world.ranks.wood.title+" ранг",13,MUTED)
+		label(Vector2(204,21),"Жители   %d" % world.residents.size(),15)
+		label(Vector2(204,39),"Свободны   %d" % idle,13,ICE)
+		supply_icon(2,Vector2(350,41),35)
+		label(Vector2(377,30),"Дом   %d / %d" % [world.food.stock,world.rules.house_capacity],17,RED if world.food.stock>=world.rules.house_capacity else GOLD)
+		label(Vector2(535,21),"У жителей   %d" % world.carried(),15)
+		label(Vector2(535,39),"На земле   %d" % world.food.on_ground(),15,MUTED)
 	if world.dome_end > 0:
 		var left := world.dome_end-world.elapsed()
 		label(Vector2(725,30),"Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60],18,ICE)
@@ -108,7 +134,7 @@ func _draw():
 		panel(Rect2(10,60,355,90))
 		label(Vector2(24,87),"Разработка   ·   %d FPS" % Engine.get_frames_per_second(),17,GOLD)
 		label(Vector2(24,111),"F2   Талант       F3   +1 час",16)
-		label(Vector2(24,134),"T   Телепорт       F4   Призыв",16)
+		label(Vector2(24,134),"T  Телепорт    F4  Призыв    F6  Ягоды",15)
 
 func worker_panel():
 	pass

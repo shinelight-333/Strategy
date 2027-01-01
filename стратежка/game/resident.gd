@@ -19,19 +19,54 @@ var destination := Vector2i.ZERO
 var sprint := false
 var recovering := false
 var blocked := false
+var cargo := 0
+var zone := {}
+var delivering := false
+var harvesting := false
+var finish_source := false
+var replacement := {}
 var task: String:
 	get:
 		if recovering or order == "rest":
 			return "Отдыхает"
 		if blocked:
 			return "Ждёт прохода"
+		if delivering:
+			return "Несёт ягоды"
 		match order:
+			"gather": return "Собирает ягоды" if harvesting else "К кусту"
+			"carry": return "За грузом"
 			"move": return "Бежит к цели" if sprint else "Идёт к цели"
 			"follow": return "С лордом"
 			"home": return "Возвращается"
 		return "Ждёт приказа"
 
-func set_order(action: String, anchor: Vector2i, goal: Vector2i, running: bool):
+func capacity() -> float:
+	return profession.carry_base+stats[0]*rules.carry_strength
+
+func berry_limit() -> int:
+	return floori(capacity()/rules.berry_weight)
+
+func load_ratio() -> float:
+	return cargo*rules.berry_weight/capacity() if cargo else 0.0
+
+func assign(action: String, anchor: Vector2i, goal: Vector2i, running: bool, area := {}):
+	# У обычной смены задания только одна замена. Отзыв и остановка срочные.
+	if action not in ["home","stop"] and order in ["gather","carry"] and (finish_source or cargo>0):
+		replacement = {"action":action,"anchor":anchor,"goal":goal,"fast":running,"area":area}
+		return
+	set_order(action,anchor,goal,running,area)
+
+func apply_replacement():
+	var next := replacement
+	set_order(next.action,next.anchor,next.goal,next.fast,next.area)
+
+func set_order(action: String, anchor: Vector2i, goal: Vector2i, running: bool, area := {}):
+	replacement = {}
+	zone = area
+	harvesting = false
+	finish_source = false
+	delivering = cargo>0 and action in ["home","gather","carry"]
 	order = action
 	target = anchor
 	destination = goal

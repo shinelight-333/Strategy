@@ -8,6 +8,10 @@ const MUTED := Color("9bbed5")
 const INK := Color("07172b")
 const PORTRAIT = preload("res://art/portrait.tres")
 const LORD = preload("res://art/lord.tres")
+const SUPPLIES = preload("res://art/harvest.tres")
+
+func supply_icon(i: int, bottom: Vector2, width: float):
+	sprite(SUPPLIES.get_frame_texture("default",i),bottom,width)
 
 static func iso(cell: Vector2) -> Vector2:
 	return Vector2(cell.x - cell.y, cell.x + cell.y) * TILE

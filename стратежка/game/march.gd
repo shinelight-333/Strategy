@@ -5,13 +5,27 @@ const TRAVEL := ["move","home","follow"]
 
 # Решётка уже содержит других жителей. На время поиска освобождаем
 # исходную клетку и учитываем лорда так же, как остальных участников.
-static func route(w, p: Resident, goal: Vector2i) -> Array[Vector2i]:
+static func route(w, p: Resident, goal: Vector2i, local_only := false) -> Array[Vector2i]:
+	if local_only and (not w.plot.has_point(p.cell) or not w.plot.has_point(goal)):
+		return []
 	if goal == p.cell or goal == w.lord.cell or not w.free_cell(goal):
 		return []
 	var grid: AStarGrid2D = w.paths
 	grid.set_point_solid(p.cell,false)
 	grid.set_point_solid(w.lord.cell)
 	var path := grid.get_id_path(p.cell,goal)
+	# Если кратчайший путь выходит за границу, ищем обход внутри владения.
+	if local_only and path.any(func(cell): return not w.plot.has_point(cell)):
+		var local := AStarGrid2D.new()
+		local.region = w.plot
+		local.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+		local.update()
+		for x in range(w.plot.position.x,w.plot.end.x):
+			for y in range(w.plot.position.y,w.plot.end.y):
+				var cell := Vector2i(x,y)
+				if grid.is_point_solid(cell):
+					local.set_point_solid(cell)
+		path = local.get_id_path(p.cell,goal)
 	grid.set_point_solid(w.lord.cell,false)
 	grid.set_point_solid(p.cell)
 	if not path.is_empty():
@@ -98,16 +112,18 @@ static func plan(w, members: Array, action: String, target: Vector2i) -> Diction
 		slots[p] = slot
 	return slots
 
-static func issue(w, members: Array, action: String, target: Vector2i, running: bool) -> String:
+static func issue(w, members: Array, action: String, target: Vector2i, running: bool, outside: bool) -> String:
 	if members.is_empty():
 		return "Выберите жителей"
-	if action not in TRAVEL and action not in ["rest","stop"]:
+	if action not in TRAVEL and action not in ["rest","stop"] and action not in w.food.WORK:
 		return "Неизвестный приказ"
 	for p in members:
 		if p.hp<=0 or p not in w.residents:
 			return "Житель недоступен"
 		if p.cell.distance_squared_to(w.lord.cell)>w.rules.horn_range*w.rules.horn_range:
 			return "%s не слышит рог. Подведите лорда ближе" % p.first_name
+	if action in w.food.WORK:
+		return w.food.issue(w,members,action,target,running,outside)
 	var slots := {}
 	if action in TRAVEL:
 		slots = plan(w,members,action,target)
@@ -117,14 +133,26 @@ static func issue(w, members: Array, action: String, target: Vector2i, running: 
 		if action == "stop":
 			p.stop()
 		elif action == "rest":
-			p.set_order(action,p.cell,p.cell,false)
+			p.assign(action,p.cell,p.cell,false)
 		else:
 			var anchor: Vector2i = w.lord.cell if action=="follow" else w.placed.house if action=="home" else target
-			p.set_order(action,anchor,slots[p].goal,running)
+			p.assign(action,anchor,slots[p].goal,running)
 	return ""
 
 static func moving(p: Resident) -> bool:
 	return p.order in TRAVEL and p.hp>0 and not p.recovering and p.ap>=p.travel_cost(p.sprint)
+
+static func take_step(w, p: Resident, next: Vector2i) -> bool:
+	if p.needs_break(p.energy,p.sprint):
+		p.recovering = true
+		w.food.log_event(w,p.first_name+"  ·  отдых")
+		return false
+	var origin := p.cell
+	w.paths.set_point_solid(p.cell,false)
+	p.move_to(next,p.sprint)
+	w.paths.set_point_solid(p.cell)
+	w.resident_moved.emit(p,origin,next)
+	return true
 
 static func path_for(w, p: Resident) -> Dictionary:
 	var anchor: Vector2i = w.lord.cell if p.order=="follow" else p.target
@@ -153,15 +181,8 @@ static func act(w, p: Resident) -> bool:
 		if p.order=="follow":
 			p.target = w.lord.cell
 		if not slot.path.is_empty():
-			if p.sprint and p.needs_break(p.energy):
-				p.recovering = true
+			if not take_step(w,p,slot.path[0]):
 				break
-			var next: Vector2i = slot.path[0]
-			var origin := p.cell
-			w.paths.set_point_solid(p.cell,false)
-			p.move_to(next,p.sprint)
-			w.paths.set_point_solid(p.cell)
-			w.resident_moved.emit(p,origin,next)
 			moved = true
 		if p.cell == p.destination:
 			if p.order!="follow":

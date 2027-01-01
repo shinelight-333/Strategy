@@ -70,15 +70,22 @@ func fatigue_at(value: int) -> int:
 	var percent := 100.0*value/max_energy
 	return int(percent < rules.fresh_percent) + int(percent < rules.tired_percent) + int(percent < rules.exhausted_percent)
 
+func load_ratio() -> float:
+	return 0.0
+
 func travel_cost(running: bool) -> int:
-	return rules.run_ap if running else rules.walk_ap
+	return (rules.run_ap if running else rules.walk_ap)+ceili(load_ratio()*rules.load_ap)
+
+func step_energy(fast: bool, value: int) -> int:
+	var extra := ceili(load_ratio()*rules.load_energy)
+	return extra + (rules.run_energy+fatigue_at(value) if fast else 0)
 
 func run_cost() -> int:
-	return rules.run_energy + fatigue()
+	return step_energy(true,energy)
 
-func needs_break(value: int) -> bool:
-	var stage := fatigue_at(value)
-	return stage>=3 or value<rules.run_energy+stage
+func needs_break(value: int, fast := true) -> bool:
+	var cost := step_energy(fast,value)
+	return cost>0 and (fatigue_at(value)>=3 or value<cost)
 
 # Прогноз не меняет состояние персонажа и не разыгрывает инициативу.
 func travel_turns(steps: int, fast: bool, resting := false) -> int:
@@ -91,11 +98,11 @@ func travel_turns(steps: int, fast: bool, resting := false) -> int:
 		return -1
 	while steps>0:
 		while not resting and left>=price and steps>0:
-			if fast:
-				if needs_break(strength) and kind!="lord":
+			if fast or load_ratio()>0:
+				if needs_break(strength,fast) and kind!="lord":
 					resting = true
 					break
-				var drain: int = rules.run_energy+fatigue_at(strength)
+				var drain := step_energy(fast,strength)
 				if strength<drain:
 					return -1
 				strength -= drain
@@ -104,7 +111,7 @@ func travel_turns(steps: int, fast: bool, resting := false) -> int:
 			steps -= 1
 		if steps==0:
 			break
-		if resting and (recovery_amount(0)<=0 or needs_break(max_energy)):
+		if resting and (recovery_amount(0)<=0 or needs_break(max_energy,fast)):
 			return -1
 		strength = mini(max_energy,strength+recovery_amount(load_level))
 		if fatigue_at(strength)==0:
@@ -119,7 +126,8 @@ func move_to(target: Vector2i, running: bool):
 	assert(cost <= round_ap and cost <= ap)
 	ap -= cost
 	round_ap -= cost
-	if running:
-		energy -= run_cost()
-	activity = maxi(activity, 2 if running else 1)
+	var drain := step_energy(running,energy)
+	assert(energy>=drain)
+	energy -= drain
+	activity = maxi(activity, 2 if drain>0 else 1)
 	cell = target

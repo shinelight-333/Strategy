@@ -38,7 +38,7 @@ func _draw():
 	cells.sort_custom(func(a,b): return a.x+a.y < b.x+b.y)
 	for cell in cells:
 		var kind: String = world.objects[cell]
-		if kind == "~":
+		if kind in ["~","B"]:
 			continue
 		var p := iso(cell)
 		oval(p+Vector2(16,6), Vector2(38,11), Color("10394655"))
@@ -46,7 +46,6 @@ func _draw():
 			draw_line(p,p+Vector2(84,39),Color("0c414e44"),18,true)
 			oval(p+Vector2(88,40),Vector2(43,15),Color("10394633"))
 		match kind:
-			"B": bush(p)
 			"R": rock(p, 1)
 			_: tree(p, kind == "O")
 	for i in 12:
@@ -78,6 +77,14 @@ func stream():
 
 func tree(p: Vector2, birch: bool):
 	var scale_factor := rng.randf_range(0.74,1.26)
+	# Низкий подлесок перед кустом оставляет видимой землю у его основания.
+	for bush in world.food.ripe:
+		var gap := p-iso(bush)
+		if gap.y<=0 or gap.y>164 or absf(gap.x)>98:
+			continue
+		var beside := maxf(0,(absf(gap.x)-31)/59.0)
+		var below := maxf(0,(gap.y-9)/124.0)
+		scale_factor = minf(scale_factor,maxf(0.34,maxf(beside,below)))
 	var crown := p-Vector2(0,81)*scale_factor
 	var wood := Color("dbdfda") if birch else Color("714030")
 	var shade := Color("8ba1b3") if birch else Color("462c2b")
@@ -88,7 +95,7 @@ func tree(p: Vector2, birch: bool):
 		var start := p.lerp(crown,0.41)
 		draw_line(start,start+Vector2(side*27,-31)*scale_factor,wood,width*0.54,true)
 		draw_line(p-Vector2(0,9),p+Vector2(side*width,1),shade,4,true)
-	if birch:
+	if birch and scale_factor>0.65:
 		for i in 4:
 			draw_line(p-Vector2(4,8+i*12),p-Vector2(-1,7+i*12),shade,3)
 	var hues := [Color("68ab48"),Color("429858"),Color("579b3f"),Color("85bb43")]
@@ -115,15 +122,6 @@ func tuft(p: Vector2, flowers: bool):
 		if flowers:
 			draw_circle(q,3,Color("ffd8e5"),true,-1,true)
 			draw_circle(q,1,Color("ffb64b"))
-
-func bush(p: Vector2):
-	for i in range(-2,3):
-		var q := p+Vector2(9*i,-18+abs(i)*5)
-		draw_circle(q,14,Color("135444"),true,-1,true)
-		draw_circle(q-Vector2(1,6),10,Color("218657"),true,-1,true)
-	for offset in [Vector2(-16,-11),Vector2(-5,-19),Vector2(9,-24),Vector2(18,-12),Vector2(2,-6)]:
-		draw_circle(p+offset,5,Color("ef3432"),true,-1,true)
-		draw_circle(p+offset-Vector2(1,2),1.8,Color("ff9866"))
 
 func rock(p: Vector2, s: float):
 	oval(p,Vector2(23,10)*s,Color("33485b"))

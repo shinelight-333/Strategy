@@ -1,10 +1,11 @@
 extends "res://game/population.gd"
 
 const ICONS = preload("res://art/commands.tres")
-const ACTIONS := ["move","follow","home","stop","rest","detail"]
-const TITLES := ["Переместить","За лордом","Домой","Стоп","Отдых","Подробнее"]
-const SHORTCUTS := [KEY_M,KEY_F,KEY_H,KEY_X,KEY_R,KEY_ENTER]
-const LETTERS := ["M","F","H","X","R","↵"]
+const ACTIONS := ["move","follow","home","stop","rest","detail","gather","carry"]
+const TITLES := ["Переместить","За лордом","Домой","Стоп","Отдых","Подробнее","Собирать ягоды","Перенести ягоды"]
+const SHORTCUTS := [KEY_M,KEY_F,KEY_H,KEY_X,KEY_R,KEY_ENTER,KEY_B,KEY_C]
+const LETTERS := ["M","F","H","X","R","↵","B","C"]
+const COMPACT := ["Идти","Следом","Домой","Стоп","Отдых","Осмотр","Сбор","Нести"]
 var box_start := Vector2.ZERO
 var boxing := false
 var focus := Vector2.ZERO
@@ -19,6 +20,9 @@ func say(message: String):
 func clear_orders_ui():
 	context = Rect2()
 	targeting = false
+	work_mode = ""
+	zone_open = false
+	allow_outside = false
 	preview.clear()
 	preview_key.clear()
 	preview_text = ""
@@ -103,15 +107,25 @@ func open_menu():
 		choose([hit],false)
 	if not selected:
 		return
-	menu_target = cursor_cell()
-	var size := Vector2(273,310)
+	menu_target = resource_at()
+	var size := Vector2(273,394)
 	var pos := (pointer+Vector2(14,0)).clamp(Vector2(6,54),Vector2(1434,field_bottom()-6)-size)
 	context = Rect2(pos,size)
 	buttons.clear()
 
 func issue_order(action: String, cell := Vector2i.ZERO):
+	var direct := context.has_area() and world.food.available(action,menu_target)>0
 	context = Rect2()
 	buttons.clear()
+	if action in world.food.WORK:
+		clear_orders_ui()
+		work_mode = action
+		targeting = true
+		timeout = 0
+		if direct:
+			inspect_zone(menu_target)
+		return
+	work_mode = ""
 	if action=="move" and not targeting:
 		targeting = true
 		timeout = 0
@@ -128,6 +142,28 @@ func issue_order(action: String, cell := Vector2i.ZERO):
 	clear_orders_ui()
 	say("%s    ·    Жителей %d    ·    Пробел — следующий ход" % [TITLES[ACTIONS.find(action)],members.size()])
 
+func inspect_zone(cell: Vector2i):
+	if work_mode=="gather" and not world.food.ripe.has(cell):
+		say("Укажите ягодный куст")
+		return
+	if world.food.available(work_mode,cell)==0:
+		say("Выберите ягоды на земле" if work_mode=="carry" else "На кусте нет спелых ягод")
+		return
+	zone_center = cell
+	zone_open = true
+	dragging = false
+	timeout = 0
+	buttons.clear()
+
+func confirm_zone():
+	var error := world.issue(members,work_mode,zone_center,sprint,allow_outside)
+	if error!="":
+		say(error)
+		return
+	clear_orders_ui()
+	lock_camera = false
+	say("Приказ принят    ·    Пробел — следующий ход")
+
 func refresh_preview():
 	if not selected or details or results:
 		return
@@ -137,6 +173,8 @@ func refresh_preview():
 	preview_key = key
 	preview = {}
 	preview_text = ""
+	if work_mode!="":
+		return
 	if targeting:
 		if over_field():
 			preview = world.March.plan(world,members,"move",cursor_cell())
@@ -144,7 +182,11 @@ func refresh_preview():
 				preview_text = "Нет свободного пути"
 	else:
 		for p in members:
-			if p.order in world.March.TRAVEL:
+			if world.food.working(p):
+				var work_path := world.food.path_for(world,p)
+				if not work_path.is_empty():
+					preview[p] = work_path
+			elif p.order in world.March.TRAVEL:
 				var slot := world.March.path_for(world,p)
 				if not slot.is_empty():
 					preview[p] = slot
@@ -170,12 +212,17 @@ func _draw():
 		var rect := Rect2(box_start,pointer-box_start).abs()
 		draw_rect(rect,Color(ICE,0.12))
 		draw_rect(rect,ICE,false,1.5)
-	if selected:
+	if selected and not zone_open:
 		var hint_text := "Ctrl + цифра   ·   Записать группу       Пробел   ·   Ждать       Tab   ·   К лорду"
 		if preview_text!="":
 			hint_text = preview_text+"       Пробел   ·   Ждать"
+		if not selected.replacement.is_empty():
+			var pending: String = TITLES[ACTIONS.find(selected.replacement.action)]
+			hint_text = "После доставки    ·    "+pending+"       Пробел   ·   Ждать       H   ·   Срочно домой"
 		if targeting:
 			hint_text = "ЛКМ   ·   Цель      ПКМ   ·   Отмена      "+preview_text
+			if work_mode!="":
+				hint_text = ("Выберите ягодный куст" if work_mode=="gather" else "Выберите ягоды на земле")+"    ·    Средняя кнопка — камера    ·    ПКМ — отмена"
 		if timeout>0:
 			hint_text = notice
 		var y := field_bottom()-41
@@ -191,20 +238,23 @@ func _draw():
 
 func action_button(i: int, r: Rect2, menu: bool):
 	var action: String = ACTIONS[i]
-	var active := targeting if action=="move" else selected.order==action
+	var active := (action==("move" if work_mode=="" else work_mode)) if targeting else selected.order==action
 	button(action,r,"",active)
 	var origin := r.position+Vector2(0,r.size.y/2)
-	sprite(ICONS.get_frame_texture("default",i),origin+Vector2(23,17),35)
-	var title: String = TITLES[i]
+	if i>=6:
+		supply_icon(i-6,origin+Vector2(21,17),34)
+	else:
+		sprite(ICONS.get_frame_texture("default",i),origin+Vector2(21,17),34)
+	var title: String = TITLES[i] if menu else COMPACT[i]
 	if menu and action=="move" and world.free_cell(menu_target) and menu_target!=world.lord.cell:
 		title = "Идти сюда"
-	label(origin+Vector2(46,6),title,16,PALE)
+	label(origin+Vector2(41,6),title,16,PALE)
 	label(origin+Vector2(r.size.x-15,6),LETTERS[i],15,GOLD,true)
 
 func worker_panel():
 	super()
 	for i in ACTIONS.size():
-		action_button(i,Rect2(862+(i%3)*189,673+int(i/3.0)*43,184,40),false)
+		action_button(i,Rect2(862+(i%4)*142,673+int(i/4.0)*43,137,40),false)
 	button("pace",Rect2(862,762,184,35),"Бег   ·   Shift" if sprint else "Шаг   ·   Shift",sprint)
 	button("wait_group",Rect2(1051,762,184,35),"Ждать   ·   Пробел",false,not targeting)
 	button("lord_button",Rect2(1240,762,184,35),"К лорду   ·   Tab")

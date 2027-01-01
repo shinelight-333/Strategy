@@ -75,10 +75,12 @@ func summary():
 		label(Vector2(x,549),person.age_text(),16,PALE,true)
 		draw_circle(Vector2(x+70,383),6,ICE,false,2,true)
 		draw_line(Vector2(x+74,388),Vector2(x+81,395),ICE,2,true)
-	button("all",Rect2(230,582,194,45),"Снять отметки" if arrivals.size()==count else "Выбрать всех")
-	button("dispatch",Rect2(438,582,278,45),"Переместить  ·  %d" % arrivals.size(),true,not arrivals.is_empty())
-	label(Vector2(830,612),"%d – %d  /  %d" % [result_start+1,mini(result_start+PAGE,count),count],18,ICE,true)
-	button("close",Rect2(954,582,252,45),"К лорду   ·   Esc")
+	button("all",Rect2(209,582,176,45),"Снять отметки" if arrivals.size()==count else "Выбрать всех")
+	button("dispatch",Rect2(397,582,200,45),"Переместить  ·  %d" % arrivals.size(),false,not arrivals.is_empty())
+	button("berries",Rect2(609,582,227,45),"      Собирать ягоды",true,not arrivals.is_empty())
+	supply_icon(0,Vector2(635,621),33)
+	label(Vector2(925,612),"%d – %d  /  %d" % [result_start+1,mini(result_start+PAGE,count),count],17,ICE,true)
+	button("close",Rect2(1011,582,204,45),"К лорду   ·   Esc")
 
 func roster():
 	var people := filtered()
@@ -106,6 +108,8 @@ func roster():
 		label(Vector2(x+89,587),person.full_name,16,GOLD)
 		label(Vector2(x+89,607),person.profession.title+" · "+world.ranks[person.mastery].title,13,PALE)
 		label(Vector2(x+89,626),person.task,14,PALE)
+		if person.cargo:
+			label(Vector2(x+214,626),"×%d" % person.cargo,14,GOLD)
 		meter(Vector2(x+89,633),151,7,person.energy,person.max_energy,ICE)
 
 func meter(p: Vector2, width: float, height: float, value: int, limit: int, tint: Color):
@@ -129,6 +133,8 @@ func worker_panel():
 	meter(Vector2(596,725),122,13,p.energy,p.max_energy,ICE)
 	label(Vector2(732,738),"%d / %d" % [p.energy,p.max_energy],16)
 	label(Vector2(540,762),p.task,16,ICE)
+	supply_icon(0,Vector2(703,771),27)
+	label(Vector2(722,762),"%d / %d" % [p.cargo,p.berry_limit()],16,GOLD)
 	label(Vector2(540,787),"ОД   %d    ·    Круг %d   ·   %d ОД" % [p.ap,p.round_number,p.round_ap],16)
 
 func dossier():
@@ -157,14 +163,16 @@ func dossier():
 	label(Vector2(1076,270),"Физические силы",17)
 	label(Vector2(1270,270),"%d / %d" % [p.energy,p.max_energy],17)
 	meter(Vector2(1076,281),292,11,p.energy,p.max_energy,ICE)
-	label(Vector2(1076,322),p.task,17,ICE)
-	label(Vector2(1230,322),"ОД  %d  /  %d" % [p.round_ap,p.ap],16,GOLD)
-	label(Vector2(1076,352),"%s    ·    Прочность   %d / %d" % [p.equipment.tool,p.equipment.durability,p.profession.durability],16)
+	label(Vector2(1076,313),p.task,16,ICE)
+	label(Vector2(1230,313),"ОД  %d  /  %d" % [p.round_ap,p.ap],16,GOLD)
+	label(Vector2(1076,335),"Ягоды   %d     ·     %.1f / %.1f кг" % [p.cargo,p.cargo*world.rules.berry_weight,p.capacity()],16,GOLD)
+	label(Vector2(1076,356),"%s    ·    Прочность   %d / %d" % [p.equipment.tool,p.equipment.durability,p.profession.durability],15)
 	discoveries(391,"Особенности",p.features)
 	discoveries(482,"Характер",p.traits)
-	button("find",Rect2(614,579,228,46),"Найти на карте")
-	button("send_one",Rect2(856,579,226,46),"Переместить",true)
-	button("close_card",Rect2(1096,579,260,46),"К итогам призыва" if results else "Назад   ·   Esc")
+	button("find",Rect2(588,579,184,46),"Найти на карте")
+	button("send_one",Rect2(783,579,184,46),"Переместить")
+	button("berries_one",Rect2(978,579,184,46),"Собирать ягоды",true)
+	button("close_card",Rect2(1173,579,220,46),"К итогам призыва" if results else "Назад   ·   Esc")
 
 func discoveries(y: int, title: String, entries: Array[Dictionary]):
 	draw_line(Vector2(1076,y-25),Vector2(1374,y-25),FRAME)

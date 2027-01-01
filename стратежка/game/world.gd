@@ -3,6 +3,8 @@ extends RefCounted
 const Actor = preload("res://game/actor.gd")
 const Resident = preload("res://game/resident.gd")
 const March = preload("res://game/march.gd")
+const Harvest = preload("res://game/harvest.gd")
+var food := Harvest.new()
 const MAP := Rect2i(-32, -32, 65, 65)
 const DAY := 1440
 var rules := {}
@@ -96,6 +98,8 @@ func _init():
 				paths.set_point_solid(p)
 			else:
 				paths.set_point_solid(p, false)
+
+	food.setup(rules,objects)
 
 func bank(y: int) -> int:
 	return 16 + roundi(2 * sin(y * 0.27))
@@ -233,6 +237,7 @@ func summon() -> String:
 				break
 		residents.append(person)
 		paths.set_point_solid(person.cell)
+	food.log_event(self,"Прибыло фермеров  ·  %d" % count)
 	return ""
 
 func elapsed() -> int:
@@ -245,8 +250,17 @@ func recall_group(number: int) -> Array:
 	var ids: Array = groups.get(number,[])
 	return residents.filter(func(p): return p.uid in ids and p.hp>0)
 
-func issue(members: Array, action: String, target := Vector2i.ZERO, running := false) -> String:
-	return March.issue(self,members,action,target,running)
+func issue(members: Array, action: String, target := Vector2i.ZERO, running := false, outside := false) -> String:
+	return March.issue(self,members,action,target,running,outside)
+
+func ready_to_act(p: Resident) -> bool:
+	return food.can_act(p) if food.working(p) else March.moving(p)
+
+func carried() -> int:
+	var total := 0
+	for p in residents:
+		total += p.cargo
+	return total
 
 func precedes(a: Actor, b: Actor) -> bool:
 	if a.initiative()!=b.initiative():
@@ -262,8 +276,9 @@ func play_part(before_lord: bool) -> bool:
 	var ordered := residents.duplicate()
 	ordered.sort_custom(precedes)
 	for person in ordered:
-		if precedes(person,lord)==before_lord and March.moving(person):
-			if March.act(self,person):
+		if precedes(person,lord)==before_lord and ready_to_act(person):
+			var changed := food.act(self,person) if food.working(person) else March.act(self,person)
+			if changed:
 				moved = true
 	return moved
 
@@ -285,7 +300,7 @@ func finish_turn():
 		moved = play_part(false) or moved
 		if not partial and not moved:
 			break
-		if not residents.any(March.moving):
+		if not residents.any(ready_to_act):
 			break
 		begin_next_round()
 		partial = false
@@ -295,6 +310,7 @@ func finish_turn():
 			actor.begin_turn()
 	lord_active = false
 	turn += 1
+	food.grow()
 	if dome_end > 0 and elapsed() >= dome_end:
 		paths.fill_solid_region(footprint("dome", placed.dome), false)
 		dome_end = 0

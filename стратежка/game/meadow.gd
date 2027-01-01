@@ -1,4 +1,4 @@
-extends "res://game/orders_ui.gd"
+extends "res://game/supplies_ui.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
@@ -48,7 +48,11 @@ func _process(delta: float):
 		focus = field.hero_pos
 	field.scale = Vector2.ONE*ZOOMS[zoom]
 	var center := CENTER
-	if arrival >= 0:
+	if zone_open:
+		focus = iso(zone_center)
+		center = Vector2(525,276)
+		field.scale = Vector2.ONE*minf(1,ZOOMS[zoom])
+	elif arrival >= 0:
 		frame_group(true)
 		center.y = 322
 	elif details:
@@ -86,6 +90,16 @@ func inspecting() -> bool:
 func _input(event):
 	if arrival >= 0:
 		return
+	if zone_open:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.physical_keycode==KEY_ESCAPE:
+				clear_orders_ui()
+			elif event.physical_keycode==KEY_ENTER:
+				confirm_zone()
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
+			clear_orders_ui()
+		if not (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT):
+			return
 	if event is InputEventMouseMotion:
 		pointer = event.position
 		if dragging and (territory or selected) and not details and not results:
@@ -111,6 +125,8 @@ func _input(event):
 								return
 					command(id)
 					return
+		if zone_open:
+			return
 		if modal:
 			return
 		if context.has_area():
@@ -136,7 +152,9 @@ func _input(event):
 			MOUSE_BUTTON_WHEEL_DOWN: zoom = maxi(0,zoom-1)
 			MOUSE_BUTTON_LEFT:
 				if over_field():
-					if targeting:
+					if work_mode!="":
+						inspect_zone(resource_at())
+					elif targeting:
 						issue_order("move",cursor_cell())
 					elif not world.residents.is_empty():
 						box_start = pointer
@@ -154,13 +172,18 @@ func _input(event):
 				command("begin" if remaining==0 else "auto")
 			return
 		if not world.residents.is_empty() and not details and not results and not event.echo:
+			if code==KEY_J:
+				journal_folded = not journal_folded
+				return
 			if code>=KEY_0 and code<=KEY_9:
 				use_group(code-KEY_0,event.ctrl_pressed)
 				return
 			if selected:
 				if code in SHORTCUTS:
 					var action: String = ACTIONS[SHORTCUTS.find(code)]
-					if action!="move" or not targeting:
+					if action!="move" or not targeting or work_mode!="":
+						if action=="move":
+							targeting = false
 						issue_order(action)
 					return
 				match code:
@@ -274,6 +297,14 @@ func population_command(id: String):
 		issue_order(id,menu_target)
 		return
 	match id:
+		"berries","berries_one":
+			choose(arrivals if id=="berries" else [selected])
+			issue_order("gather")
+		"outside":
+			allow_outside = not allow_outside
+			timeout = 0
+		"zone_apply": confirm_zone()
+		"zone_cancel": clear_orders_ui()
 		"all":
 			if arrivals.size()==world.residents.size():
 				arrivals.clear()
@@ -305,6 +336,9 @@ func cancel():
 	timeout = 0
 
 func command(id: String):
+	if id=="journal":
+		journal_folded = not journal_folded
+		return
 	if modal:
 		if id == "begin" and remaining == 0:
 			modal = false
@@ -395,6 +429,12 @@ func developer_action(code: int):
 				world.finish_turn()
 		KEY_F4:
 			first_summon(true)
+		KEY_F6:
+			if world.placed.has("house"):
+				var amount := mini(world.rules.debug_berries,world.rules.house_capacity-world.food.stock)
+				world.food.stock += amount
+				world.food.log_event(world,"В дом добавлено %d" % amount)
+				say("Ягод в доме   %d" % world.food.stock)
 		KEY_T:
 			if world.free_cell(cursor_cell()):
 				world.lord.cell = cursor_cell()

@@ -1,2 +1,2 @@
-id,title,strength,agility,body,endurance,perception,charisma,leadership,luck,clothes,tool,durability,bag
-farmer,Фермер,9,8,9,9,8,7,6,8,Рабочая одежда,Мотыга,50,Поясная сумка
+id,title,strength,agility,body,endurance,perception,charisma,leadership,luck,clothes,tool,durability,bag,carry_base
+farmer,Фермер,9,8,9,9,8,7,6,8,Рабочая одежда,Мотыга,50,Поясная сумка,2
