@@ -1,6 +1,6 @@
 extends "res://game/day_ui.gd"
 
-const PAGES := {"overview":"Владение","people":"Жители","mine":"Добыча","works":"Стройка","army":"Гарнизон"}
+const PAGES := {"overview":"Владение","people":"Жители","mine":"Добыча","works":"Стройка","army":"Гарнизон","defense":"Оборона  End"}
 const PER_LIST := 7
 var estate = world.estate
 var estate_page := ""
@@ -161,7 +161,7 @@ func estate_action(id: String):
 			return
 		"hire": error = estate.hire(world)
 		"guard","escort","assault":
-			error = world.Duties.assign(world,team(true),id)
+			error = world.army.command(world,team(true),id,"free",Vector2i.MAX,fight.focus().uid)
 		"armour":
 			error = estate.equip(world,team(true)[0]) if team(true).size()==1 else "Выберите одного бойца"
 		"template":
@@ -300,26 +300,28 @@ func _draw():
 		return
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("031224a0"))
 	panel(Rect2(67,51,1306,706))
-	label(Vector2(111,107),"Становление лорда",30,GOLD)
+	label(Vector2(111,107),"Первое испытание",30,GOLD)
 	label(Vector2(548,105),"%s ранг   ·   День %d   ·   %s" % [world.ranks[estate.s.rank].title,world.cycle.number(),world.cycle.stamp(world.cycle.minutes)],19,ICE)
 	label(Vector2(1030,104),"Золото   %d" % stores.gold,18,GOLD)
 	button("close",Rect2(1184,75,151,45),"Закрыть  Esc")
 	for i in PAGES.size():
 		var tab: String = PAGES.keys()[i]
-		button(tab,Rect2(105+i*248,141,238,49),PAGES[tab],tab==estate_page)
+		button(tab,Rect2(105+i*205,141,198,49),PAGES[tab],tab==estate_page)
 	estate_hover = ""
 	match estate_page:
 		"overview": overview()
 		"people","army": roster_page()
 		"mine": mine_page()
 		"works": works_page()
+		"defense": call("defense_page")
 	draw_line(Vector2(107,684),Vector2(1330,684),FRAME)
 	var hint: String = {
 		"overview":"Книга строителя встречается на новых залежах и у волка. Чертёж колодца продаётся в магазине B.",
 		"people":"Отметьте жителей для работы. За едой они идут сами дважды в сутки. До колодца оставляйте фляги в доме.",
 		"mine":"В «Жителях» отметьте работников, затем выберите залежь. За границей купол не защищает.",
 		"works":"Место выбирается на карте. После закладки назначьте строителей. На очереди они работают сообща.",
-		"army":"Отметьте мечников. Для выдачи кожаной брони нужны лорд и боец во владении, броня в доме или у лорда."
+		"army":"Отметьте бойцов и откройте «Оборона» для управления отрядом, экипировкой и наймом.",
+		"defense":"Выберите бойцов в гарнизоне или ученика в «Жителях». End возвращает на карту."
 	}[estate_page]
 	label(Vector2(720,723),estate_hover if estate_hover!="" else estate_note if estate_note!="" else hint,17,GOLD if estate_note!="" else MUTED,true)
 
@@ -369,7 +371,7 @@ func roster_page():
 		button("pick:"+str(p.uid),Rect2(110,y,830,44),"",p.uid in picked)
 		p.profession.art.portrait(self,p.look,Vector2(139,y+21),28)
 		label(Vector2(171,y+28),p.full_name,16)
-		label(Vector2(357,y+28),p.profession.title,16,ICE)
+		label(Vector2(347,y+28),"Герой" if p.unit.hero else p.profession.title,14 if p.profession.id=="captain" else 16,GOLD if p.unit.hero else ICE)
 		label(Vector2(493,y+28),p.task,16)
 		var status := "Спит" if p.life.sleeping else "Жажда" if p.life.thirst else "Голод" if p.life.hunger else "Опасно" if not p.life.safe else "В норме"
 		label(Vector2(688,y+28),"%s    ·    %s    ·    %d" % ["Дом" if p.life.housed else "Улица",status,p.loyalty],15,RED if status!="В норме" else MUTED)
@@ -382,12 +384,12 @@ func roster_page():
 	if army:
 		var r := world.rules
 		var stock: int = estate.s.reserve
-		label(Vector2(984,253),"Казарма   ·   %d / %d" % [stock,r.sword_stock] if estate.count("barracks") else "Постройте казарму",21,GOLD)
-		label(Vector2(984,284),"+%d ежедневно в %s" % [r.sword_daily,world.cycle.stamp(r.guard_daily_time)],16,MUTED)
+		label(Vector2(984,253),"Казарма   ·   %d / %d" % [stock,world.army.cap("sword")] if estate.count("barracks") else "Постройте казарму",21,GOLD)
+		label(Vector2(984,284),"+%d ежедневно в %s" % [r.sword_daily*world.army.s.level,world.cycle.stamp(r.guard_daily_time)],16,MUTED)
 		button("hire",Rect2(978,301,333,42),"Нанять мечника   ·   %d зол." % r.sword_price,true,stock>0 and stores.gold>=r.sword_price)
 		button("all_army",Rect2(978,355,333,36),"Выбрать всех")
 		for i in 3:
-			button(["guard","escort","assault"][i],Rect2(978,401+i*43,333,37),["Охранять позицию","Следовать за лордом","Атаковать волка"][i],false,not team(true).is_empty())
+			button(["guard","escort","assault"][i],Rect2(978,401+i*43,333,37),["Охранять позицию","Следовать за лордом","Атаковать цель"][i],false,not team(true).is_empty())
 		var single := team(true).size()==1
 		button("armour",Rect2(978,537,333,43),"Снять броню" if single and team(true)[0].life.armour else "Выдать кожаную броню",false,single)
 		button("template",Rect2(978,590,333,43),"Автовыдача   ·   "+("вкл." if estate.s.template else "выкл."),estate.s.template)
@@ -434,14 +436,14 @@ func works_page():
 	for i in estate.projects.size():
 		var id: String = estate.projects.keys()[i]
 		var spec: Dictionary = estate.projects[id]
-		var y: int = 258+i*55
+		var y: int = 252+i*41
 		var error: String = estate.requirement(world,id)
-		button("build:"+id,Rect2(110,y,596,49),"",false,error=="")
-		label(Vector2(133,y+31),spec.title,18,PALE if error=="" else MUTED)
+		button("build:"+id,Rect2(110,y,596,38),"",false,error=="")
+		label(Vector2(133,y+25),spec.title,18,PALE if error=="" else MUTED)
 		for j in 3:
 			var n: int = spec.work if j==2 else estate.cost(world,id,["logs","stone"][j])
-			label(Vector2(381+j*98,y+31),str(n),17,GOLD,true)
-		label(Vector2(650,y+30),"+" if error=="" else "Закр.",16,ICE if error=="" else RED,true)
+			label(Vector2(381+j*98,y+25),str(n),17,GOLD,true)
+		label(Vector2(650,y+25),"+" if error=="" else "Закр.",16,ICE if error=="" else RED,true)
 	for i in 2:
 		var plan: String = ["well_plan","wall_plan"][i]
 		var known: bool = plan in s.plans
@@ -456,7 +458,7 @@ func works_page():
 		var site: Dictionary = s.sites[cell]
 		var spec: Dictionary = estate.projects[site.id]
 		var y: int = 259+i*46
-		label(Vector2(748,y+27),spec.title+"  "+str(cell),16)
+		label(Vector2(748,y+27),spec.title+"  "+str(cell),14 if site.id=="altar" else 16)
 		label(Vector2(981,y+27),"ОЗ %d" % site.hp if site.done else "%d / %d" % [site.progress,spec.work],16,GOLD if site.done else ICE)
 		button("move:"+str(i+list_start),Rect2(1127,y,193,39),"Перенести")
 	if cells.is_empty():
@@ -467,7 +469,7 @@ func works_page():
 	if pointer.x>=110 and pointer.x<706:
 		for id in estate.projects:
 			var i: int = estate.projects.keys().find(id)
-			if Rect2(110,258+i*55,596,49).has_point(pointer):
+			if Rect2(110,252+i*41,596,38).has_point(pointer):
 				var reason: String = estate.requirement(world,id)
 				if reason!="":
 					estate_hover = reason

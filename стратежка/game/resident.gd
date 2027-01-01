@@ -30,6 +30,7 @@ var delivering := false
 var harvesting := false
 var finish_source := false
 var replacement := {}
+var unit := {"hero":false,"deeds":0,"xp":0,"squad":0,"arrows":0,"gear":{},"carrier":0,"loot":[],"civil":"","morale":100,"wall":false,"collect":false,"original":{}}
 var life := {"xp":0,"hired":false,"armour":{},"load":0,"ore":0,"meal":false,"hunger":0,"thirst":0,"sleeping":false,"safe":true,"housed":false,"revolt":false}
 var task: String:
 	get:
@@ -58,7 +59,13 @@ var task: String:
 			"construct": return "Строит"
 			"guard": return "В карауле"
 			"escort": return "Охрана лорда"
-			"assault": return "Атакует волка"
+			"assault": return "Атакует"
+			"border": return "Дозор"
+			"protect": return "Защита жителей"
+			"hunt": return "Охота"
+			"raid": return "Поход"
+			"rescue": return "Эвакуация"
+			"trophy": return "За трофеями"
 			"chop": return "К дереву"
 			"root": return "К пню"
 			"logs": return "За брёвнами"
@@ -71,7 +78,7 @@ var task: String:
 		return "Ждёт приказа"
 
 func military() -> bool:
-	return profession.get("id")=="sword"
+	return profession.get("army",false)
 
 func performance() -> float:
 	var rate: float = 1.0 if mastery=="wood" else 1.0+rules.mastery_bonus/100.0
@@ -184,10 +191,10 @@ func roll_profile(job: Dictionary, gifts: Array, characters: Array):
 func discovery(item: Dictionary) -> Dictionary:
 	return {"data":item, "known":randi_range(1,100) <= rules.reveal_percent}
 
-func revealed(entries: Array[Dictionary]) -> String:
+func revealed(entries: Array[Dictionary],all_known := false) -> String:
 	var titles := PackedStringArray()
 	for entry in entries:
-		if entry.known:
+		if entry.known or all_known:
 			titles.append(entry.data.title)
 	return ", ".join(titles) if titles.size() else "Пока не проявились"
 

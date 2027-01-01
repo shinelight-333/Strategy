@@ -9,6 +9,8 @@ var archive
 var party := ""
 var page := "home"
 var home := "home"
+var world_key := ""
+var editing_key := false
 var note := ""
 var pending := -1
 var screen_mode := 0
@@ -43,15 +45,15 @@ func _draw():
 
 func draw_home():
 	panel(Rect2(110,9,708,500))
-	var title := "Стратежка" if home=="home" else "Лорд погиб" if home=="defeat" else "Пауза"
+	var title := "Стратежка" if home=="home" else ("Ядро разрушено" if game.world.front.s.core==0 else "Лорд погиб") if home=="defeat" else "Пауза"
 	label(Vector2(464,70),title,37,RED if home=="defeat" else GOLD,true)
-	label(Vector2(464,103),"С Т А Н О В Л Е Н И Е   Л О Р Д А      ·      "+ProjectSettings.get_setting("application/config/version"),15,ICE,true)
+	label(Vector2(464,103),"П Е Р В О Е   И С П Ы Т А Н И Е      ·      "+ProjectSettings.get_setting("application/config/version"),15,ICE,true)
 	draw_line(Vector2(151,125),Vector2(777,125),FRAME,1.5)
 	diamond(Vector2(464,125),Vector2(9,5),GOLD)
 	var slot: int = archive.latest(party if home=="defeat" else "")
 	var active := home=="pause"
 	var started: bool = active and not game.modal
-	var combat: bool = started and game.fight.seen
+	var combat: bool = started and game.fight.combat(game.world)
 	var resume := "Вернуться в игру" if active else "Продолжить" if home=="home" else "Загрузить последнее"
 	button("resume",Rect2(159,151,306,51),resume,true,active or slot>=0)
 	button("save" if started else "new",Rect2(159,211,306,47),"Сохранить игру" if started else "Новая партия",false,not combat)
@@ -69,12 +71,14 @@ func draw_home():
 		else:
 			button("new",Rect2(506,387,238,38),"Новая партия")
 	else:
-		label(Vector2(x,346),"Владение и гарнизон",21,GOLD,true)
+		button("seed",Rect2(490,320,268,42),("Ключ  "+world_key+"▏") if editing_key else "Ключ  ·  "+(world_key if world_key!="" else "случайный"),editing_key)
 		label(Vector2(x,380),"Последняя запись" if slot>=0 else "Свободно 10 слотов" if archive.slots.all(func(m): return m.is_empty()) else "Нет доступных записей",16,MUTED,true)
 		if slot>=0:
 			label(Vector2(x,408),archive.slots[slot].date,18,ICE,true)
 	var hint := "F5   Быстрое сохранение      ·      F9   Загрузка      ·      F10   Меню"
-	if combat:
+	if editing_key:
+		hint = "Введите ключ мира   ·   Enter — готово   ·   Esc — отмена"
+	elif combat:
 		hint = "Идёт бой. Сохранение станет доступно после боя."
 	label(Vector2(464,473),note if note!="" else hint,16,RED if combat else MUTED,true)
 
@@ -127,7 +131,7 @@ func draw_question():
 		action = "Заменить"
 	elif page=="leave":
 		title = "Выйти без сохранения?"
-		warn = "В бою нельзя сохраняться. Несохранённый прогресс пропадёт." if game.fight.seen else "Не удалось записать партию. Прогресс может быть потерян."
+		warn = "В бою нельзя сохраняться. Несохранённый прогресс пропадёт." if game.fight.combat(game.world) else "Не удалось записать партию. Прогресс может быть потерян."
 		action = "Выйти без записи"
 	label(Vector2(464,190),title,29,GOLD,true)
 	label(Vector2(464,247),warn,17,PALE,true)

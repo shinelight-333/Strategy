@@ -3,6 +3,8 @@ extends RefCounted
 const STATS = ["Сила", "Ловкость", "Телосложение", "Выносливость",
 	"Восприятие", "Харизма", "Лидерство", "Удача"]
 
+var effects := {"slow":0,"bleed":0,"moved":false}
+var wild := {}
 var uid := 0
 var kind := "lord"
 var full_name := "Лорд"
@@ -13,7 +15,7 @@ var rules: Dictionary
 var cycle
 var fogged: bool:
 	get:
-		return cycle!=null and kind!="wolf" and cycle.mist(cell)
+		return cycle!=null and faction!="wild" and cycle.mist(cell)
 
 func strength() -> float:
 	return stats[0]*(rules.mist_strength if fogged else 1.0)
@@ -79,6 +81,7 @@ func budget() -> int:
 	return rules["ap_" + rank] + stats[1] * rules.ap_agility + stats[3] * rules.ap_endurance
 
 func begin_turn():
+	effects.moved = false
 	tie_break = randi()
 	ap = budget()
 	begin_round(1)
@@ -109,7 +112,7 @@ func load_ratio() -> float:
 	return 0.0
 
 func travel_cost(running: bool) -> int:
-	var cost: int = (rules.run_ap if running else rules.walk_ap)+ceili(load_ratio()*rules.load_ap)
+	var cost: int = (rules.run_ap if running else rules.walk_ap)+ceili(load_ratio()*rules.load_ap)+(rules.slow_cost if effects.slow else 0)
 	return ceili(cost*(100+rules.mist_step_percent)/100.0) if fogged else cost
 
 func step_energy(fast: bool, value: int) -> int:
@@ -163,4 +166,5 @@ func move_to(target: Vector2i, running: bool):
 	var drain := step_energy(running,energy)
 	assert(energy>=drain)
 	exert(cost,drain)
+	effects.moved = true
 	cell = target

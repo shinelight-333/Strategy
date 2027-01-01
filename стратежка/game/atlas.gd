@@ -33,7 +33,7 @@ func layout():
 		area.position = Vector2(82,132)
 		area.size = Vector2(925,453)
 	if area.visible:
-		factor = 0.078 if small else [0.275,0.58,0.94][level]
+		factor = minf(0.078,5.25/w.MAP.size.x) if small else [minf(0.275,18.0/w.MAP.size.x),0.58,0.94][level]
 		mid = area.size*0.5-center*factor
 		queue_redraw()
 
@@ -131,8 +131,13 @@ func _draw():
 	if ui.enemies:
 		for body in w.battle.bodies:
 			diamond(point(body.cell),Vector2(4,4) if small else Vector2(9,8),GOLD,INK)
-	if ui.enemies and w.battle.seen:
-		var marker := point(w.battle.wolf.cell)
+	for cell in w.front.s.dens:
+		if w.scout.known.has(cell):
+			diamond(point(cell),Vector2(5,5) if small else Vector2(12,10),ICE if w.front.s.dens[cell].cave else GOLD,INK,2)
+	for enemy in w.battle.visible:
+		if not ui.enemies:
+			break
+		var marker := point(enemy.cell)
 		var hue := Color("ff6655") if w.battle.seen else GOLD
 		diamond(marker,Vector2(5,4) if small else Vector2(11,10),hue,INK,2)
 		if not small:

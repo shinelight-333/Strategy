@@ -88,6 +88,7 @@ func install(next):
 	retry = 0
 
 func open(target: String):
+	editing_key = false
 	page = target
 	if target in ["home","pause","defeat"]:
 		home = target
@@ -103,7 +104,11 @@ func open(target: String):
 	queue_redraw()
 
 func new_party():
-	install(Meadow.instantiate())
+	var next = Meadow.instantiate()
+	next.world.front.generate(next.world,world_key if world_key!="" else str(randi()))
+	editing_key = false
+	world_key = ""
+	install(next)
 	party = str(Time.get_unix_time_from_system())+"-"+str(randi())
 	seconds = 0
 	home = "pause"
@@ -121,7 +126,7 @@ func save_slot(i: int) -> bool:
 	if party=="" or game.modal or game.world.lord.hp<=0:
 		inform("Сохранение доступно живому лорду на поляне.")
 		return false
-	if game.fight.seen:
+	if game.fight.combat(game.world):
 		inform("Во время боя сохранение недоступно.")
 		return false
 	var elapsed := 0.0 if i in Archive.AUTO else seconds
@@ -167,7 +172,7 @@ func tick(delta: float):
 	if not game.inspecting() and not game.object_open and not game.context.has_area() and not game.dev:
 		seconds = minf(interval(),seconds+delta)
 		retry = maxf(0,retry-delta)
-	if seconds>=interval() and retry<=0 and not game.fight.seen:
+	if seconds>=interval() and retry<=0 and not game.fight.combat(game.world):
 		if not save_slot(archive.next_auto()):
 			retry = 30
 
@@ -186,7 +191,7 @@ func request_exit():
 	if not game or game.modal or game.world.lord.hp<=0:
 		get_tree().quit()
 		return
-	if game.fight.seen or not save_slot(Archive.EXIT):
+	if game.fight.combat(game.world) or not save_slot(Archive.EXIT):
 		open("leave")
 		return
 	get_tree().quit()
@@ -229,6 +234,9 @@ func select_action(id: String):
 					load_slot(archive.latest(party if page=="defeat" else ""))
 			"back": back()
 			"exit": request_exit()
+			"seed":
+				editing_key = true
+				queue_redraw()
 			"new":
 				if home=="pause" and not game.modal:
 					open("restart")
@@ -257,6 +265,17 @@ func _input(event):
 		open("defeat")
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
+		if editing_key:
+			if key in [KEY_ESCAPE,KEY_ENTER]:
+				if key==KEY_ESCAPE:
+					world_key = ""
+				editing_key = false
+			elif key==KEY_BACKSPACE:
+				world_key = world_key.left(-1)
+			elif event.unicode>32 and world_key.length()<14:
+				world_key += String.chr(event.unicode)
+			queue_redraw()
+			return
 		if page not in ["leave","overwrite","restart"]:
 			if key==KEY_F5:
 				save_slot(Archive.QUICK)

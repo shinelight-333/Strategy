@@ -39,10 +39,12 @@ func mist(cell: Vector2i) -> bool:
 
 func visibility(w, actor) -> int:
 	var radius: int = rules.lord_sight if actor==w.lord else rules.resident_sight
+	if actor!=w.lord and actor.profession.id=="ranger":
+		radius += rules.tracker_sight
 	if night:
 		radius = roundi(radius*rules.night_sight)
 		if mist(actor.cell):
-			radius = roundi(radius*rules.mist_sight)
+			radius = roundi(radius*rules.mist_sight)-(1 if w.front.ancient(w,actor.cell) else 0)
 	return maxi(1,radius)
 
 # Доли утреннего, дневного, вечернего и ночного света.
@@ -73,6 +75,7 @@ func advance(w):
 	elif previous=="Ночь":
 		note = "Рассвет  ·  туман рассеялся"
 		w.battle.retreat = true
+		w.front.dawn(w)
 	elif phase=="Вечер":
 		note = "Вечер  ·  верните людей до "+stamp(rules.dawn_minutes+rules.daylight_minutes)
 	w.food.log_event(w,note,"Время")

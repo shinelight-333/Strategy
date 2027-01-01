@@ -41,8 +41,9 @@ func _process(_delta):
 func _draw():
 	# The forest fades to blue beyond the playable cells.
 	rng.seed = 223
-	for i in range(90,64,-1):
-		var shade := Color("071727").lerp(Color("214945"), (90-i)/26.0)
+	var size: int = world.MAP.size.x
+	for i in range(size+25,size-1,-1):
+		var shade := Color("071727").lerp(Color("214945"), (size+25-i)/26.0)
 		diamond(Vector2.ZERO, TILE*i, shade)
 		for side_x in [-1,1]:
 			for side_y in [-1,1]:
@@ -51,7 +52,8 @@ func _draw():
 					var p := Vector2(side_x*t,side_y*(1-t))*TILE*i
 					oval(p,Vector2(45,28),shade.lightened(0.035))
 	rng.seed = 417
-	diamond(Vector2.ZERO, TILE*65, Color("296253"))
+	diamond(Vector2.ZERO, TILE*size, Color("254554"))
+	diamond(Vector2.ZERO,TILE*(2*world.rules.ancient_edge-1),Color("296253"))
 	# Soft patches of sunlight across the meadow.
 	for i in range(56,0,-1):
 		oval(Vector2(-36,0), Vector2(17,9)*i, Color("aee46b0b"))
@@ -72,11 +74,11 @@ func _draw():
 	world.scout.paint(self,Vector2.ZERO,1.0)
 	mist_edge()
 	var cast: Vector2 = world.cycle.shadow()
-	var cells: Array = world.objects.keys()
+	var cells: Array = world.objects.keys().filter(func(at): return world.scout.known.has(at))
 	cells.sort_custom(func(a,b): return a.x+a.y < b.x+b.y)
 	for cell in cells:
 		var kind: String = world.objects[cell]
-		if not world.scout.known.has(cell) or kind in ["~","B"]:
+		if kind in ["~","B"]:
 			continue
 		var p := iso(cell)
 		oval(p+Vector2(16,6), Vector2(38,11), Color("10394655"))
@@ -89,6 +91,8 @@ func _draw():
 				var t: Dictionary = world.wood.trees[cell]
 				if t.stage=="fell":
 					tree(p,kind=="O",t.size)
+					if t.data.id=="A3":
+						diamond(p-Vector2(0,89),Vector2(6,10),GOLD,ICE,2)
 
 
 func mist_edge():
@@ -110,7 +114,7 @@ func mist_edge():
 
 func stream():
 	var route := PackedVector2Array()
-	for y in range(-32,33):
+	for y in range(world.MAP.position.y,world.MAP.end.y):
 		route.append(iso(Vector2(world.bank(y)+0.5,y)))
 	draw_polyline(route,Color("3c6f63"),70,true)
 	draw_polyline(route,Color("88dada"),54,true)

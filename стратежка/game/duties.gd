@@ -1,8 +1,10 @@
 extends RefCounted
 
-const JOBS := ["mine","construct","guard","escort","assault"]
+const JOBS := ["mine","construct","guard","escort","assault","border","hunt","protect","raid","rescue","trophy"]
 
 static func assign(w, people: Array, job: String, cell := Vector2i.ZERO, outside := false, settings := {}, fast := false) -> String:
+	if job in w.army.ORDERS:
+		return w.army.command(w,people,job,"free",cell,w.battle.focus().uid)
 	if people.is_empty() or job not in JOBS:
 		return "Выберите исполнителей"
 	var config := {}
@@ -18,12 +20,10 @@ static func assign(w, people: Array, job: String, cell := Vector2i.ZERO, outside
 			return "Оставьте хотя бы одного добытчика"
 	if job=="construct" and not w.estate.s.sites.values().any(func(site): return not site.done):
 		return "Сначала разместите постройку"
-	if job=="assault" and not w.battle.seen:
-		return "Противник вне поля зрения"
 	for p in people:
 		if p not in w.residents or p.cell.distance_to(w.lord.cell)>w.rules.horn_range:
 			return "Не все слышат рог"
-		if p.military()!=(job in ["guard","escort","assault"]):
+		if p.military():
 			return "Проверьте профессии выбранной группы"
 		if job=="construct" and p.profession.id!="builder":
 			return "Для строительства нужен строитель"
@@ -35,16 +35,18 @@ static func assign(w, people: Array, job: String, cell := Vector2i.ZERO, outside
 	for p in people:
 		p.mimic = false
 		p.assign(job,cell,p.cell if job=="guard" else cell,fast,zone)
-	w.food.log_event(w,"%s  ·  %d" % [{"guard":"Караул","escort":"Сопровождение","assault":"Атака","mine":"Добыча камня","construct":"Строительство"}[job],people.size()],"Приказы")
+	w.food.log_event(w,"%s  ·  %d" % [{"mine":"Добыча камня","construct":"Строительство"}[job],people.size()],"Приказы")
 	return ""
 
 static func handles(p) -> bool:
-	return p.order in JOBS or p.life.meal or p.life.sleeping or p.life.revolt or p.life.load>0
+	return p.unit.carrier!=0 or not p.unit.loot.is_empty() or p.order in JOBS or p.life.meal or p.life.sleeping or p.life.revolt or p.life.load>0
 
 static func ready(w, p) -> bool:
 	if p.life.revolt or p.life.sleeping or p.recovering or p.ap<min(w.rules.unload_ap,w.rules.walk_ap):
 		return false
 	if p.life.meal or p.life.load>0:
+		return true
+	if p.unit.carrier or p.unit.loot:
 		return true
 	if p.order=="guard" and not w.battle.seen and p.cell==p.destination:
 		return false
@@ -132,8 +134,8 @@ static func act_one(w,p) -> bool:
 		return construct(w,p)
 	if p.order=="mine":
 		return mine(w,p)
-	if p.military():
-		return patrol(w,p)
+	if p.military() or p.order=="rescue" or p.unit.carrier:
+		return w.army.act(w,p)
 	return false
 
 static func construct(w,p) -> bool:
@@ -254,33 +256,6 @@ static func mine(w,p) -> bool:
 		w.wood.revision += 1
 	return true
 
-static func patrol(w,p) -> bool:
-	var b = w.battle
-	var enemy = b.wolf
-	var distance: int = w.March.distance(p.cell,enemy.cell)
-	var protect: bool = w.residents.any(func(other): return not other.military() and b.near(w,other))
-	var danger: bool = b.seen and (p.order=="assault" or protect or (distance<=w.rules.sword_reach and (p.order=="escort" or w.March.distance(p.destination,enemy.cell)<=w.rules.guard_range)))
-	if danger and distance<=1:
-		if not pay(p,w.rules.guard_ap,w.rules.guard_energy):
-			return false
-		b.strike(w,p,enemy,p.strength()+w.rules.sword_power,0)
-		p.practice()
-		return true
-	if danger:
-		return walk(w,p,approach(w,p,enemy.cell,1))
-	if p.order=="assault" and not b.seen:
-		p.order = "guard"
-		p.destination = p.cell
-	if p.order=="escort":
-		return walk(w,p,approach(w,p,w.lord.cell,w.rules.follow_radius))
-	if p.destination!=p.cell:
-		var path: Array = w.March.route(w,p,p.destination)
-		if path.is_empty():
-			p.destination = p.cell
-			return false
-		return walk(w,p,{"path":path})
-	return false
-
 static func tick(w):
 	var r = w.rules
 	var beds: int = w.estate.count("home")*r.home_beds
@@ -304,19 +279,15 @@ static func tick(w):
 					life.thirst = 0
 		if supply:
 			life.thirst = 0
-		if life.hunger>0 and w.food.stock>0 and life.safe:
+		if life.hunger>0 and w.food.stock>0 and life.safe and not (p.military() and w.battle.combat(w)):
 			life.meal = true
-		if w.food.stock==0:
+		if w.food.stock==0 or (p.military() and w.battle.combat(w)):
 			life.meal = false
 		var deprivation := maxi(life.hunger,life.thirst)
 		if deprivation>=3 and minutes%r.starve_interval<r.minutes_per_turn:
 			p.change_health(-r.hunger_damage*(deprivation-2))
 			if p.hp<=0:
-				w.battle.drop_cargo(w,p)
-				w.paths.set_point_solid(p.cell,false)
-				w.residents.erase(p)
-				w.resident_lost.emit(p)
-				w.food.log_event(w,p.full_name+" погибает от истощения","Потери")
+				w.army.fall(w,p)
 				continue
 		if morning:
 			var unmet := int(not life.housed)+int(not life.safe)+int(p.equipment.clothes=="")+int(deprivation>1)

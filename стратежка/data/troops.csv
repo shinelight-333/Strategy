@@ -1,0 +1,10 @@
+id,title,price,time,daily,cap,grade,reach,power,armour,ap,damage,effect,weapon
+militia,Ополченец,0,0,0,0,0,1,3,1,30,crush,none,Дубина
+sword,Мечник,20,480,2,6,1,1,8,5,20,cut,bleed,Меч
+shield,Щитоносец,24,540,2,4,1,1,5,10,25,crush,push,Булава
+spear,Копейщик,24,600,2,5,1,2,8,4,25,pierce,slow,Копьё
+axeman,Топорщик,28,660,1,4,1,1,15,3,30,cut,bleed,Секира
+archer,Лучник,26,720,2,6,1,8,6,2,20,pierce,none,Лук
+crossbow,Арбалетчик,38,780,1,4,2,9,13,4,35,pierce,slow,Арбалет
+ranger,Следопыт,42,840,1,4,2,10,8,2,25,pierce,bleed,Лесной лук
+captain,Боевой командир,55,900,1,3,2,1,12,7,20,cut,bleed,Сабля

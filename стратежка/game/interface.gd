@@ -199,12 +199,13 @@ func _draw():
 	if not resource and not worker and arrival<0 and not results and not details and desk=="":
 		hint()
 	if dev and not details and not results and arrival < 0:
-		panel(Rect2(10,60,355,136))
+		panel(Rect2(10,60,355,161))
 		label(Vector2(24,87),"Разработка   ·   %d FPS" % Engine.get_frames_per_second(),17,GOLD)
 		label(Vector2(24,111),"F2   Талант       F3   +1 час",16)
 		label(Vector2(24,134),"T  Телепорт    F4  Призыв    F6  Ягоды",15)
 		label(Vector2(24,157),"F7   Древесина и топор",15)
 		label(Vector2(24,180),"F8   Завершить строительство",15)
+		label(Vector2(24,203),"F11   Монстр    F12   Вторжение",15)
 
 func worker_panel():
 	pass
@@ -356,7 +357,7 @@ func hint():
 				if line == "":
 					line = "Первый призыв   ·   %d фермеров   ·   Без расхода хода" % world.summon_count()
 	if world.battle.seen and build=="" and not territory:
-		line = "ЛКМ по волку   ·   Удар       WASD   ·   Шаг       Пробел   ·   Ждать"
+		line = "ЛКМ по цели   ·   Удар или выстрел       WASD   ·   Шаг       Пробел   ·   Ждать"
 		if world.cycle.night and world.battle.protected_by_dome(world,world.lord.cell):
 			line = "Под защитой купола   ·   За тонкой границей действует туман"
 		if world.battle.last_hit!="":
@@ -365,7 +366,7 @@ func hint():
 		line = "Подойдите к телу и извлеките трофеи   ·   Осталось %d мин" % (world.battle.body_until-world.elapsed())
 	elif not world.residents.is_empty() and world.battle.wolf.hp>0 and route.is_empty() and world.work.is_empty() and not territory:
 		if world.cycle.night:
-			line = "Ночью волк сильнее   ·   H  Отзыв выбранных жителей     N  Карта"
+			line = "Ночью враги сильнее   ·   H  Отзыв выбранных жителей     N  Карта"
 		elif world.cycle.phase=="Вечер":
 			line = "Скоро ночь   ·   Выберите жителей и нажмите H для возвращения"
 		else:

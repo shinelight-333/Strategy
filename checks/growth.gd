@@ -120,6 +120,9 @@ func run():
 	g = load("res://game/meadow.tscn").instantiate()
 	root.add_child(g)
 	w = g.world
+	var invasion := "invasion" in OS.get_cmdline_user_args()
+	if invasion:
+		w.front.generate(w,"Дозор")
 	e = w.estate
 	g.command("auto")
 	g.command("begin")
@@ -141,6 +144,12 @@ func run():
 		w.finish_turn()
 		if i%144==0:
 			print(w.turn," stage=",stage," berries=",w.food.stock," logs=",w.wood.stock," stock=",e.s.stock," gold=",w.supplies.gold," sold=",sold)
+	var built: int = e.count("wall")
+	if invasion and stage==8 and built==9:
+		await stand()
+		if not w.front.s.wins or w.lord.hp<=0 or w.front.s.core<=0 or w.front.s.major!=6:
+			quit(1)
+			return
 	if gui:
 		g.field.trails.clear()
 		g.field.positions.clear()
@@ -152,11 +161,61 @@ func run():
 		await process_frame
 		await process_frame
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("res://.godot/estate-growth.png")
+		root.get_texture().get_image().save_png("res://.godot/trial-victory.png" if invasion else "res://.godot/estate-growth.png")
 	print("Growth stage=",stage," day=",w.cycle.number()," iron day=",rank_day," walls=",e.count("wall")," hp=",w.lord.hp)
-	if stage<8 or rank_day<2 or rank_day>3 or w.lord.hp<=0 or e.count("wall")!=9:
+	if stage<8 or rank_day<2 or rank_day>3 or w.lord.hp<=0 or built!=9:
 		for p in w.residents:
 			print(p.uid," ",p.task," ",p.cell," ",p.order," ",p.target," axe=",p.axe)
 		quit(1)
 	else:
 		quit()
+
+func stand():
+	var assigned := false
+	var pictured := false
+	var ids := ["archer","spear","shield","sword"]
+	for i in 1450:
+		if w.lord.hp<=0 or w.front.s.wins:
+			break
+		supply()
+		if w.food.stock<40:
+			for worker in w.residents:
+				if not worker.military() and worker.order=="" and worker.profession.id!="builder":
+					var config: Dictionary = w.logistics.draft(w,"gather",Vector2i.ZERO)
+					config.radius = 24
+					var berries: Array = w.food.sources("gather",config,w)
+					if berries:
+						w.issue([worker],"gather",berries[0],false,false,config)
+		if w.wood.stock>130 and w.supplies.gold<220:
+			sell("logs",6)
+		if w.supplies.gold>=35 and e.troops(w).size()<12:
+			for job in ids:
+				if w.army.hire(w,job)=="":
+					break
+		if w.army.s.arrows<60 and w.wood.stock>5:
+			w.army.arrows(w)
+		if not assigned and w.dome_end==0:
+			var group: Array = e.troops(w)
+			var n: int = w.army.limit(w,w.lord)
+			print("Preparation day ",w.cycle.number()," guard=",group.size()," hp=",w.lord.hp," gold=",w.supplies.gold)
+			if group:
+				w.army.command(w,group.slice(0,n),"escort","wedge")
+				if group.size()>n:
+					w.army.command(w,group.slice(n),"border","free")
+			assigned = true
+		if w.battle.seen and w.front.s.raid and not pictured and gui:
+			g.territory = true
+			g.zoom = 0
+			g.folded = true
+			g.focus = g.iso(w.battle.focus().cell)*0.45
+			await process_frame
+			await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("res://.godot/trial-siege.png")
+			pictured = true
+		if w.battle.seen and w.March.distance(w.lord.cell,w.battle.focus().cell)==1:
+			w.battle.perform(w,"attack",w.battle.focus().cell)
+		w.finish_turn()
+		if i%288==0:
+			print("Day ",w.cycle.number()," turn=",w.turn," troops=",e.troops(w).size()," stock=",w.food.stock," hp=",w.lord.hp," total=",w.residents.size())
+	print("First trial day ",w.cycle.number()," hp=",w.lord.hp," core=",w.front.s.core," lost_walls=",9-e.count("wall")," result=",w.front.s.report," soldiers=",e.troops(w).size())

@@ -6,6 +6,24 @@ var wolf: Actor
 var weapons: Dictionary
 var loot: Dictionary
 var seen := false
+var visible := []
+var focus_id := 0
+
+func focus():
+	for p in visible:
+		if p.uid==focus_id:
+			return p
+	return wolf if visible.is_empty() else visible[0]
+
+func at(cell: Vector2i):
+	for p in visible:
+		if p.cell==cell:
+			return p
+	return null
+
+func combat(w) -> bool:
+	return seen or not w.front.s.raid.is_empty()
+
 var alerts := 0
 var rest := false
 var dodge := false
@@ -48,6 +66,9 @@ func spawn(w, cell: Vector2i):
 	w.paths.set_point_solid(wolf.cell)
 
 func nightfall(w):
+	if w.dome_end==0:
+		w.front.night(w)
+		return
 	retreat = false
 	siege = false
 	if wolf.hp>0:
@@ -65,18 +86,31 @@ func has_body(cell: Vector2i) -> bool:
 
 func observe(w):
 	bodies.sort_custom(func(a,b): return a.cell.distance_squared_to(w.lord.cell)<b.cell.distance_squared_to(w.lord.cell))
-	var now: bool = wolf.hp>0 and w.scout.sees(w,wolf.cell)
-	if now and not seen:
+	var previous := seen
+	visible.clear()
+	for p in [wolf]+w.front.enemies:
+		if p.hp>0 and w.scout.known.has(p.cell) and w.scout.sees(w,p.cell):
+			visible.append(p)
+	visible.sort_custom(func(a,b): return a.cell.distance_squared_to(w.lord.cell)<b.cell.distance_squared_to(w.lord.cell))
+	seen = not visible.is_empty()
+	if seen and not previous:
 		alerts += 1
 		w.end_work()
-		w.food.log_event(w,"Замечен лесной волк","Бой")
+		w.food.log_event(w,"Угроза  ·  "+focus().full_name,"Бой")
 		w.danger.emit()
-	seen = now
 
 func protected_by_dome(w, cell: Vector2i) -> bool:
 	return w.dome_end>0 and w.plot.has_point(cell)
 
-func near(w, actor) -> bool:
+func near(w,actor) -> bool:
+	if actor.hp<=0 or protected_by_dome(w,actor.cell):
+		return false
+	for p in visible:
+		if p.hp>0 and March.distance(actor.cell,p.cell)<=w.rules.wolf_scent:
+			return true
+	return wolf_near(w,actor)
+
+func wolf_near(w, actor) -> bool:
 	return wolf.hp>0 and actor.hp>0 and not protected_by_dome(w,actor.cell) and wolf.cell.distance_squared_to(actor.cell)<=w.rules.wolf_scent**2
 
 func warn_worker(w, p):
@@ -114,7 +148,7 @@ func drop_cargo(w, p):
 func can_act(w) -> bool:
 	if wolf.hp<=0 or rest or wolf.ap<mini(w.rules.bite_ap,w.rules.run_ap):
 		return false
-	if retreat or near(w,w.lord) or w.residents.any(func(p): return near(w,p)):
+	if retreat or wolf_near(w,w.lord) or w.residents.any(func(p): return wolf_near(w,p)):
 		return true
 	return w.cycle.night and not siege
 
@@ -122,16 +156,21 @@ func can_act(w) -> bool:
 # На время поиска запрещаем всё защищённое владение, включая проход насквозь.
 func pursuit(w) -> Dictionary:
 	var grid := AStarGrid2D.new()
-	grid.region = w.MAP
+	var bounds := Rect2i(wolf.cell,Vector2i.ONE).grow(w.rules.wolf_scent+3)
+	if retreat:
+		bounds = bounds.expand(den).grow(2)
+	elif w.cycle.night:
+		bounds = bounds.expand(w.placed.get("house",Vector2i.ZERO)).grow(2)
+	grid.region = bounds.intersection(w.MAP)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	grid.update()
-	for y in range(w.MAP.position.y,w.MAP.end.y):
-		for x in range(w.MAP.position.x,w.MAP.end.x):
+	for y in range(grid.region.position.y,grid.region.end.y):
+		for x in range(grid.region.position.x,grid.region.end.x):
 			var cell := Vector2i(x,y)
 			if not w.free_cell(cell) or cell==w.lord.cell:
 				grid.set_point_solid(cell)
-	if w.dome_end>0:
-		grid.fill_solid_region(w.plot)
+	if w.dome_end>0 and grid.region.intersects(w.plot):
+		grid.fill_solid_region(w.plot.intersection(grid.region))
 	grid.set_point_solid(wolf.cell,false)
 	if retreat:
 		var home := grid.get_id_path(wolf.cell,den,true)
@@ -142,14 +181,14 @@ func pursuit(w) -> Dictionary:
 	var shortest := INF
 	var choice := {}
 	for p in [w.lord]+w.residents:
-		if not near(w,p):
+		if not wolf_near(w,p):
 			continue
 		if March.distance(wolf.cell,p.cell)==1:
 			return {"target":p}
 		for x in range(-1,2):
 			for y in range(-1,2):
 				var to: Vector2i = p.cell+Vector2i(x,y)
-				if not w.MAP.has_point(to) or grid.is_point_solid(to):
+				if not grid.region.has_point(to) or grid.is_point_solid(to):
 					continue
 				var path := grid.get_id_path(wolf.cell,to)
 				if path.size()>1 and path.size()<shortest:
@@ -208,58 +247,173 @@ func enter_lord_queue():
 	guard = 0
 	dodge = false
 
+func formation(w,attacker,target) -> float:
+	var allies: Array = [w.lord]+w.residents if attacker.faction=="player" else [wolf]+w.front.enemies
+	var opponents: Array = [wolf]+w.front.enemies if attacker.faction=="player" else [w.lord]+w.residents
+	var strength := 0
+	var flank := false
+	for a in allies:
+		if a.hp>0 and March.distance(a.cell,target.cell)<=1:
+			strength += 1
+			if a!=attacker and Vector2(a.cell-target.cell).dot(Vector2(attacker.cell-target.cell))<0:
+				flank = true
+	for a in opponents:
+		if a.hp>0 and March.distance(a.cell,target.cell)<=1:
+			strength -= 1
+	return (1.15 if flank else 1.0)*(1.1 if strength>0 else 1.0)
+
+func armour_for(w,target) -> int:
+	if target.faction=="wild":
+		return w.front.beasts[target.kind].armour+(5 if "plate" in target.wild.get("mods",[]) else 0)
+	if target==w.lord:
+		var chest: Dictionary = w.inventory.equipped("chest")
+		return 0 if chest.is_empty() else w.rules.leather_armour if chest.id=="leather" else w.rules.clothes_armour
+	if not target.military():
+		return w.rules.clothes_armour
+	var armour: int = w.army.types[target.profession.id].armour
+	if target.life.armour:
+		armour += w.rules.leather_armour
+	for slot in ["head","chest","pants","off"]:
+		armour += w.army.bonus(target,slot)
+	return roundi(armour*target.unit.morale/100.0)
+
+func inflict(w,source,target,ailment: String):
+	if ailment=="bleed" or ailment=="slow":
+		target.effects[ailment] = w.rules.wound_ticks
+	if ailment=="push":
+		var delta: Vector2i = target.cell-source.cell
+		var cell: Vector2i = target.cell+Vector2i(signi(delta.x),signi(delta.y))
+		if w.free_cell(cell) and cell!=w.lord.cell and not (target.faction=="wild" and protected_by_dome(w,cell)):
+			if target!=w.lord:
+				w.paths.set_point_solid(target.cell,false)
+				w.paths.set_point_solid(cell)
+			target.cell = cell
+			if target.faction=="player":
+				w.scout.reveal(w,target)
+			else:
+				observe(w)
+
 func strike(w, attacker: Actor, target: Actor, power: float, bonus: int):
+	if target.hp<=0 or (attacker.faction=="wild" and protected_by_dome(w,target.cell)):
+		return
 	var r: Dictionary = w.rules
 	if target==w.lord and dodge:
 		dodge = false
-		last_hit = "Перекат  ·  укус мимо"
+		last_hit = "Перекат  ·  атака мимо"
 		w.food.log_event(w,last_hit,"Бой")
 		return
-	var armour: int = r.wolf_armour if target==wolf else r.clothes_armour
-	if target!=wolf and target!=w.lord and target.military():
-		armour = r.guard_armour+(r.leather_armour if target.life.armour else 0)
-	if target==w.lord:
-		var chest: Dictionary = w.inventory.equipped("chest")
-		if chest.is_empty():
-			armour = 0
-		elif chest.id=="leather":
-			armour = r.leather_armour
+	var armour := armour_for(w,target)
+	var ailment := ""
+	var kind := "cut"
+	var mult: float = r.critical_multiplier
+	if attacker.faction=="wild":
+		kind = w.front.beasts[attacker.kind].damage
+		if attacker!=wolf:
+			ailment = w.front.beasts[attacker.kind].ailment
+	elif attacker!=w.lord and attacker.military():
+		var job: Dictionary = w.army.types[attacker.profession.id]
+		kind = job.damage
+		ailment = job.effect
+		if job.id=="crossbow":
+			armour = floori(armour*0.4)
+		if job.id=="axeman":
+			mult += 0.25
+		power *= attacker.unit.morale/100.0
+		if attacker.rank!="wood":
+			power *= 1.55
+		bonus += w.army.bonus(attacker,"gloves")
+		mult += w.army.bonus(attacker,"ring2")/100.0
+		if attacker.unit.gear.has("main"):
+			var blade: Dictionary = attacker.unit.gear.main
+			blade.durability = maxi(0,blade.durability-1)
+			if not blade.durability:
+				power *= 0.6
+	elif weapon(w).id=="bow":
+		kind = "pierce"
 	var critical: bool = rolls.randf()*100 < r.critical_base+attacker.stats[1]*r.critical_agility+bonus
 	var damage := maxf(power*0.01,power-armour)
+	var gap: int = maxi(0,w.ranks.keys().find(target.rank)-w.ranks.keys().find(attacker.rank))
+	damage *= maxf(r.rank_floor/100.0,1.0-gap*r.rank_penalty/100.0)
 	damage *= 1.0-attacker.fatigue()*r.fatigue_penalty
+	if attacker.faction!=target.faction:
+		damage *= formation(w,attacker,target)
 	if critical:
-		damage *= r.critical_multiplier
+		damage *= mult
 	var blocked: bool = target==w.lord and guard>0
 	if blocked:
 		damage *= 1.0-guard
 		guard = 0
 	var loss := -target.change_health(-maxi(1,roundi(damage)))
-	last_hit = "%s  −%d ОЗ" % [target.full_name,loss]
+	last_hit = "%s  −%d ОЗ  ·  %s" % [target.full_name,loss,{"cut":"рубящий","pierce":"колющий","crush":"дробящий"}[kind]]
 	if critical:
 		last_hit += "  ·  крит."
 	if blocked:
 		last_hit += "  ·  блок"
 	w.food.log_event(w,last_hit,"Бой")
 	if target.hp>0:
+		if ailment!="" and (critical or rolls.randi_range(1,100)<=20):
+			inflict(w,attacker,target,ailment)
+		if target!=w.lord and target.faction=="player" and target.military():
+			w.army.experience(w,target,1)
+			if target.unit.gear.has("chest"):
+				target.unit.gear.chest.durability = maxi(0,target.unit.gear.chest.durability-1)
 		return
-	w.food.log_event(w,target.full_name+" погибает","Потери")
+	finish_victim(w,attacker,target)
+
+func finish_victim(w,attacker,target):
 	if target==w.lord:
 		w.end_work()
 		return
-	w.paths.set_point_solid(target.cell,false)
-	if target==wolf:
-		seen = false
-		kills += 1
-		bodies.append({"cell":wolf.cell,"expires":w.elapsed()+w.DAY,"night":w.cycle.night})
-		observe(w)
-		if attacker==w.lord and attacker.talent.id=="feast":
-			var heal := attacker.change_health(attacker.talent.bonus)
-			w.food.log_event(w,"Кровавый пир  ·  +%d ОЗ" % heal,"Бой")
+	if target.faction=="player":
+		w.army.fall(w,target)
 	else:
-		drop_cargo(w,target)
-		w.residents.erase(target)
-		w.resident_lost.emit(target)
-		observe(w)
+		w.food.log_event(w,target.full_name+" погибает","Потери")
+		w.paths.set_point_solid(target.cell,false)
+		kills += 1
+		var grade: String = target.wild.get("grade","normal")
+		bodies.append({"cell":target.cell,"expires":w.elapsed()+w.DAY,"night":w.cycle.night,"id":target.kind,"rank":target.rank,"grade":grade})
+		w.front.s.book[target.kind] = w.front.s.book.get(target.kind,0)+1
+		if target!=wolf:
+			w.front.enemies.erase(target)
+			if target.wild.raid and w.front.s.raid:
+				w.front.s.raid.slain += 1
+		if attacker==w.lord and attacker.talent.id=="feast":
+			var heal: int = attacker.change_health(attacker.talent.bonus)
+			w.food.log_event(w,"Кровавый пир  ·  +%d ОЗ" % heal,"Бой")
+		elif attacker and attacker.kind=="human" and attacker.military():
+			attacker.unit.deeds += 1
+	observe(w)
+
+# Проверяем каждую пересечённую клетку от стрелка до цели.
+func intercept(w,source,target,origin := Vector2i.MAX):
+	var start: Vector2i = source.cell if origin==Vector2i.MAX else origin
+	var n := March.distance(start,target.cell)
+	for i in range(1,n):
+		var cell := Vector2i(Vector2(start).lerp(target.cell,float(i)/n).round())
+		if w.free_cell(cell) and cell!=w.lord.cell:
+			continue
+		for a in [w.lord,wolf]+w.residents+w.front.enemies:
+			if a!=source and a.hp>0 and a.cell==cell:
+				return a
+		if cell!=source.cell:
+			return null
+	return target
+
+func fire(w,p,target,power: float):
+	var hit = intercept(w,p,target)
+	if not hit:
+		w.food.log_event(w,"Стрела попала в преграду","Бой")
+		return
+	var high: bool = p!=w.lord and p.unit.wall
+	var skill: int = w.army.bonus(p,"main")+int(p.mastery=="iron")*4 if p!=w.lord else weapon(w).critical
+	var chance: int = 72+p.stats[4]+p.stats[1]+skill-3*March.distance(p.cell,hit.cell)
+	chance += int(high)*14-int(w.cycle.night)*10-int(p.fogged)*15-int(p.effects.moved)*7-int(hit.effects.moved)*8
+	if rolls.randi_range(1,100)>clampi(chance,10,98):
+		w.food.log_event(w,"Промах  ·  "+p.full_name,"Бой")
+		return
+	# Союзник на траектории получает обычный урон с учётом собственной брони.
+	if power>0:
+		strike(w,p,hit,power,skill)
 
 func check_action(w, action: String, cell: Vector2i) -> String:
 	var p: Actor = w.lord
@@ -271,9 +425,15 @@ func check_action(w, action: String, cell: Vector2i) -> String:
 		if March.distance(p.cell,cell)>1:
 			return "Подойдите к телу"
 		return ""
-	if not seen or wolf.hp<=0:
-		return "Волк вне поля зрения"
-	if action in ["attack","strong"] and (wolf.cell!=cell or March.distance(p.cell,cell)!=1):
+	if not seen:
+		return "Цель вне поля зрения"
+	if action=="shoot":
+		if not at(cell) or weapon(w).id!="bow" or March.distance(p.cell,cell)>w.rules.bow_range:
+			return "Нужны лук и видимая цель в пределах дальности"
+		if not w.army.s.arrows or p.energy<w.rules.shoot_energy:
+			return "Нужны стрелы и силы"
+		return ""
+	if action in ["attack","strong"] and (not at(cell) or March.distance(p.cell,cell)!=1):
 		return "Сначала подойдите на соседнюю клетку"
 	if action=="roll" and (not w.free_cell(cell) or (p.cell-cell).length_squared()!=1):
 		return "Выберите свободную клетку по направлению шага"
@@ -286,7 +446,7 @@ func check_action(w, action: String, cell: Vector2i) -> String:
 	return ""
 
 func perform(w, action: String, cell: Vector2i) -> String:
-	if action not in ["attack","strong","block","roll","extract"]:
+	if action not in ["attack","strong","block","roll","extract","shoot"]:
 		return "Неизвестная команда"
 	var error := check_action(w,action,cell)
 	if error!="":
@@ -312,25 +472,39 @@ func perform(w, action: String, cell: Vector2i) -> String:
 			if action=="strong":
 				factor *= w.rules.strong_multiplier
 			var blade := weapon(w)
-			strike(w,p,wolf,(p.strength()+blade.power)*factor,blade.critical)
+			strike(w,p,at(cell),(p.strength()+blade.power)*factor,blade.critical)
+		"shoot":
+			w.army.s.arrows -= 1
+			fire(w,p,at(cell),p.strength()+w.rules.sword_power)
 		"extract":
 			extract(w,p,cell)
 	w.close_action()
 	return ""
 
-func drops(w, nocturnal: bool) -> Dictionary:
-	var enhanced := loot.duplicate(true)
-	enhanced.builder_book.chance = w.estate.book_chance(w)
+func drops(w, nocturnal: bool,body := {}) -> Dictionary:
+	var enhanced := {}
+	var id: String = body.get("id","wolf")
+	var grade: String = body.get("grade","normal")
+	if id=="wolf":
+		enhanced = loot.duplicate(true)
+		enhanced.builder_book.chance = w.estate.book_chance(w)
+	for row in w.front.loot.values():
+		if row.id.trim_suffix("2")==id or (id!="wolf" and row.id=="common") or (grade!="normal" and row.id in ["rare",grade]):
+			enhanced[row.item] = {"id":row.item,"chance":row.chance,"maximum":row.maximum}
+	var level: int = w.ranks.keys().find(body.get("rank","wood"))
+	for row in enhanced.values():
+		row.maximum += level
+		row.chance = mini(100,row.chance+level*5)
 	if not nocturnal:
 		return enhanced
 	for row in enhanced.values():
 		row.chance = mini(100,roundi(row.chance*(100+w.rules.night_loot_percent)/100.0))
 	return enhanced
 
-func trophies(w, collector: Actor, nocturnal := false) -> Dictionary:
+func trophies(w, collector: Actor, nocturnal := false,body := {}) -> Dictionary:
 	var result := {}
 	var absolute: bool = collector==w.lord and collector.talent.get("id")=="loot"
-	for row in drops(w,nocturnal).values():
+	for row in drops(w,nocturnal,body).values():
 		if absolute or rolls.randf()*100<float(row.chance):
 			result[row.id] = row.maximum if absolute else rolls.randi_range(1,row.maximum)
 	return result
@@ -342,14 +516,16 @@ func extract(w, collector: Actor, cell: Vector2i):
 	if index<0:
 		return
 	var body: Dictionary = bodies.pop_at(index)
-	var items := trophies(w,collector,body.night)
+	var items := trophies(w,collector,body.night,body)
 	var pack = w.inventory
 	var extra := 0
 	for id in items:
 		# Каждый трофей можно отдельно выгрузить или передать в дом.
 		for i in items[id]:
 			var item: Dictionary = pack.create(id)
-			if collector==w.lord and pack.fits(w,item)>0:
+			if collector!=w.lord and collector.kind=="human":
+				collector.unit.loot.append(item)
+			elif collector==w.lord and pack.fits(w,item)>0:
 				pack.add(item)
 			else:
 				if not pack.ground.has(cell):
@@ -361,9 +537,18 @@ func extract(w, collector: Actor, cell: Vector2i):
 		w.food.log_event(w,"Трофеи на земле  ·  %d" % extra,"Проблемы",true)
 
 func end_turn(w):
+	for p in [w.lord,wolf]+w.residents+w.front.enemies:
+		if p.hp<=0:
+			continue
+		p.effects.slow = maxi(0,p.effects.slow-1)
+		if p.effects.bleed:
+			p.effects.bleed -= 1
+			p.change_health(-w.rules.bleed_damage)
+			if p.hp<=0:
+				finish_victim(w,null,p)
 	if wolf.fatigue()<=1:
 		rest = false
 	for i in range(bodies.size()-1,-1,-1):
 		if w.elapsed()>=bodies[i].expires:
 			bodies.remove_at(i)
-			w.food.log_event(w,"Тело волка исчезло","Потери")
+			w.food.log_event(w,"Тело исчезло","Потери")

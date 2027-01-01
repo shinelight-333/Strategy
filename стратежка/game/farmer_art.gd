@@ -39,7 +39,7 @@ func face_layers(canvas: CanvasItem, look: Dictionary, center: Vector2, k: float
 func figure(canvas: CanvasItem, look: Dictionary, feet: Vector2, height: float):
 	var k := height/460.0
 	var job: String = look.get("role","farmer")
-	var color: Color = {"sword":Color("87b4ec"),"miner":Color("91a1b7"),"logger":Color("73b785"),"builder":Color("efc36a")}.get(job,Color.WHITE)
+	var color: Color = {"archer":Color("77c582"),"ranger":Color("6eb892"),"crossbow":Color("8996be"),"captain":Color("ffd074"),"shield":Color("75abe9"),"medic":Color("ffd9d9"),"sword":Color("87b4ec"),"miner":Color("91a1b7"),"logger":Color("73b785"),"builder":Color("efc36a")}.get(job,Color.WHITE)
 	layer(canvas,outfits[look.outfit],feet-Vector2(0,320*k),k,color)
 	if job=="farmer":
 		layer(canvas,tools[look.tool],feet+Vector2(112,-256)*k,k)
@@ -49,7 +49,7 @@ func figure(canvas: CanvasItem, look: Dictionary, feet: Vector2, height: float):
 		var ink := Color("251d32")
 		canvas.draw_line(hand-Vector2(11,-32)*k,head,ink,27*k,true)
 		canvas.draw_line(hand-Vector2(11,-32)*k,head,Color("d99a52"),14*k,true)
-		if job=="sword":
+		if job in ["sword","shield","captain","militia"]:
 			canvas.draw_line(hand,head,Color("ecfbff"),18*k,true)
 			canvas.draw_line(hand+Vector2(-45,-20)*k,hand+Vector2(47,5)*k,Color("ffc34f"),19*k,true)
 			var shield := feet+Vector2(-88,-146)*k
@@ -57,7 +57,17 @@ func figure(canvas: CanvasItem, look: Dictionary, feet: Vector2, height: float):
 			canvas.draw_circle(shield,69*k,Color("eab665"))
 			canvas.draw_circle(shield,55*k,Color("31537e"))
 			canvas.draw_circle(shield,21*k,Color("ffe189"))
-		elif job=="logger":
+		elif job in ["archer","crossbow","ranger"]:
+			var top := hand+Vector2(-13,-174)*k
+			var foot := hand+Vector2(-13,140)*k
+			canvas.draw_line(top,foot,Color("ffffce"),8*k,true)
+			canvas.draw_polyline(PackedVector2Array([top,hand+Vector2(54,-94)*k,hand+Vector2(63,47)*k,foot]),Color("f6ae57"),23*k,true)
+			if job=="crossbow":
+				canvas.draw_line(hand-Vector2(140,0)*k,hand+Vector2(100,0)*k,ink,27*k,true)
+		elif job=="spear":
+			canvas.draw_line(hand+Vector2(-25,123)*k,hand+Vector2(69,-373)*k,Color("da9741"),17*k,true)
+			canvas.diamond(hand+Vector2(69,-373)*k,Vector2(24,62)*k,Color("e4faff"),ink)
+		elif job in ["logger","axeman"]:
 			canvas.axe_icon(hand+Vector2(24,-74)*k,8*k)
 		else:
 			var size := 77 if job=="miner" else 48

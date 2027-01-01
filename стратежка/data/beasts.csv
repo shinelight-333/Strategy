@@ -1,0 +1,10 @@
+id,title,region,body,agility,perception,power,armour,reach,damage,ailment,smart,tint
+boar,Кабан,forest,8,7,9,13,3,1,pierce,push,0,9b6141
+wolf,Лесной волк,forest,6,11,9,11,2,1,pierce,bleed,0,b8bec6
+goblin,Гоблин,forest,5,12,10,10,1,1,cut,bleed,1,95bd55
+kobold,Кобольд,forest,6,10,11,11,2,2,pierce,slow,1,c98952
+dire,Ужасный волк,ancient,10,14,13,16,5,1,pierce,bleed,1,7b91c6
+bear,Древний медведь,ancient,16,7,10,22,6,1,crush,push,0,8b5138
+mist,Туманный волк,night,5,11,10,10,1,1,pierce,slow,0,98e5ff
+skeleton,Скелет,night,6,8,9,12,3,1,cut,bleed,0,e2d1af
+shadow,Теневой охотник,night,6,13,12,13,2,1,cut,slow,1,a77ae1

@@ -28,8 +28,10 @@ func reveal(w, actor):
 func sees(w, cell: Vector2i) -> bool:
 	if w.lord.hp>0 and w.lord.cell.distance_squared_to(cell)<=w.cycle.visibility(w,w.lord)**2:
 		return true
+	var limit: int = w.rules.resident_sight+w.rules.tracker_sight
 	for p in w.residents:
-		if p.hp>0 and p.cell.distance_squared_to(cell)<=w.cycle.visibility(w,p)**2:
+		var distance: int = p.cell.distance_squared_to(cell)
+		if distance<=limit*limit and p.hp>0 and distance<=w.cycle.visibility(w,p)**2:
 			return true
 	return false
 

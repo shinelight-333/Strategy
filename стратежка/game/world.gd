@@ -11,7 +11,9 @@ var newcomers := []
 var logistics := preload("res://game/logistics.gd").new()
 var wood := food.wood
 var work := {}
-const MAP := Rect2i(-32, -32, 65, 65)
+var front := preload("res://game/frontier.gd").new()
+var army := preload("res://game/army.gd").new()
+var MAP := Rect2i(-32, -32, 65, 65)
 const DAY := 1440
 var rules := {}
 var ranks: Dictionary
@@ -65,6 +67,8 @@ func _init():
 	talents.assign(table("talents").values())
 	buildings = table("buildings")
 	professions = table("professions")
+	front.setup(self)
+	army.setup(self)
 	wood.setup(self)
 	for job in professions.values():
 		job.durability = wood.tools[job.tool].durability
@@ -295,13 +299,14 @@ func spawn_person(job: String, cell: Vector2i, female: bool, name_row: Dictionar
 	person.roll_profile(professions[job],features.values(),traits.values())
 	if job=="logger":
 		person.axe = wood.tools.axe.durability
-	if job=="sword":
+	if person.military():
 		if lord.talent.id=="commander":
 			for i in person.stats.size():
 				person.stats[i] = roundi(person.stats[i]*(1+lord.talent.bonus/100.0))
 		if estate.s.rank=="iron" and person.potential>=0.5:
 			person.rank = "iron"
 		person.prepare()
+		army.issue_kit(self,person)
 		person.order = "guard"
 		person.destination = person.cell
 	person.begin_round(lord.round_number)
@@ -434,6 +439,8 @@ func work_step() -> String:
 func ready_to_act(p: Actor) -> bool:
 	if p==battle.wolf:
 		return battle.can_act(self)
+	if p.faction=="wild":
+		return front.ready(self,p)
 	if p.hp<=0:
 		return false
 	if Duties.handles(p):
@@ -458,16 +465,21 @@ func precedes(a: Actor, b: Actor) -> bool:
 # участники этого круга уже походили, медленные ещё ждут.
 func play_part(before_lord: bool) -> bool:
 	var moved := false
-	var ordered: Array = [battle.wolf]+residents
+	var ordered: Array = [battle.wolf]+front.enemies+residents
 	ordered.sort_custom(precedes)
 	for person in ordered:
 		if lord.hp<=0:
 			break
-		if person!=battle.wolf and precedes(person,lord)==before_lord:
+		if person.hp<=0:
+			continue
+		if person.faction!="wild" and precedes(person,lord)==before_lord:
 			battle.warn_worker(self,person)
 		if precedes(person,lord)==before_lord and ready_to_act(person):
 			if person==battle.wolf:
 				moved = battle.act(self) or moved
+				continue
+			if person.faction=="wild":
+				moved = front.act(self,person) or moved
 				continue
 			if Duties.handles(person):
 				moved = Duties.act(self,person) or moved
@@ -483,7 +495,7 @@ func begin_next_round():
 	wood.begin_round()
 	var number := lord.round_number+1
 	lord.begin_round(number)
-	for p in [battle.wolf]+residents:
+	for p in [battle.wolf]+front.enemies+residents:
 		p.begin_round(number)
 	lord_active = false
 
@@ -510,19 +522,24 @@ func finish_turn(sleeping := false):
 			return
 		if not partial and not moved:
 			break
-		if not battle.can_act(self) and not residents.any(ready_to_act) and battle.alerts==alerts:
+		if not battle.can_act(self) and not front.enemies.any(ready_to_act) and not residents.any(ready_to_act) and battle.alerts==alerts:
 			break
 		begin_next_round()
 		partial = false
 	if sleeping and alerts==battle.alerts and not battle.seen and supplies.urgent()=="":
 		lord.change_health(rules.sleep_heal)
 		lord.energy = mini(lord.max_energy,lord.energy+roundi(lord.recovery_amount(0)*(rules.sleep_recovery-1)))
-	for actor in [lord,battle.wolf]+residents:
+	for actor in [lord,battle.wolf]+front.enemies+residents:
 		if actor.hp>0:
 			actor.recover()
 			actor.begin_turn()
 	lord_active = false
 	turn += 1
+	if dome_end>0 and elapsed()>=dome_end:
+		paths.fill_solid_region(footprint("dome",placed.dome),false)
+		dome_end = 0
+		battle.siege = false
+		food.log_event(self,"Защита купола завершилась","Время")
 	cycle.advance(self)
 	battle.end_turn(self)
 	supplies.tick(self)
@@ -532,16 +549,21 @@ func finish_turn(sleeping := false):
 	wood.begin_round()
 	wood.grow(self)
 	food.grow()
-	if dome_end > 0 and elapsed() >= dome_end:
-		paths.fill_solid_region(footprint("dome", placed.dome), false)
-		dome_end = 0
-		battle.siege = false
-		food.log_event(self,"Защита купола завершилась","Время")
+	front.tick(self)
+	army.tick(self)
 
 func step(target: Vector2i, running: bool) -> String:
 	if lord.hp<=0:
 		return "Лорд не может двигаться"
-	if not free_cell(target) or (lord.cell - target).length_squared() != 1:
+	# Уступить может стоявший здесь союзник. Если клетку заняли
+	# позднее по инициативе, приоритет остаётся у занявшего её.
+	var ally = null
+	if not free_cell(target):
+		for resident in residents:
+			if resident.cell==target and not resident.unit.wall and not resident.life.revolt and not resident.life.sleeping:
+				ally = resident
+				break
+	if (not ally and not free_cell(target)) or (lord.cell - target).length_squared() != 1:
 		return "Проход закрыт"
 	if running and lord.energy < lord.run_cost():
 		return "Мало сил для бега. Перейдите на шаг или отдохните"
@@ -550,10 +572,15 @@ func step(target: Vector2i, running: bool) -> String:
 		return "Шаг дороже доступного лимита ОД"
 	if not open_action(cost):
 		return interruption()
-	if not free_cell(target):
+	if not free_cell(target) and (not ally or not ally in residents or ally.cell!=target or ally.unit.wall):
 		return "Клетку уже заняли"
 	if lord.travel_cost(running)>lord.round_ap:
 		return "В тумане шаг стоит больше ОД"
+	if not free_cell(target):
+		paths.set_point_solid(target,false)
+		ally.cell = lord.cell
+		paths.set_point_solid(ally.cell)
+		scout.reveal(self,ally)
 	lord.move_to(target, running)
 	scout.reveal(self,lord)
 	close_action()

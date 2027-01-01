@@ -51,7 +51,7 @@ func run():
 		game.command("begin")
 	else:
 		click(game, Vector2(810,660))
-	check(not game.modal and hero.talent == gift and w.talents.size() == 9, "Пробуждение")
+	check(not game.modal and hero.talent == gift and w.talents.size() == 11, "Пробуждение")
 	await capture("initial")
 	for t in w.talents:
 		hero.prepare(t)

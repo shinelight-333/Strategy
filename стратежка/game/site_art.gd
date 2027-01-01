@@ -34,6 +34,25 @@ func palisade(c, p: Vector2, links: Array):
 		c.draw_circle(p+Vector2(0,-24),2,Color("f1e4b7"))
 
 func paint(c, p: Vector2, night: bool):
+	if style==5:
+		for side in [-1,1]:
+			post(c,p+Vector2(17,8)*side,58)
+		for y in [-43,-52]:
+			c.draw_line(p+Vector2(-24,y-12),p+Vector2(24,y+12),OUT,8)
+			c.draw_line(p+Vector2(-24,y-12),p+Vector2(24,y+12),LIGHT,4)
+		c.diamond(p-Vector2(0,51),Vector2(7,11),Color("5ae0d7"),OUT,1)
+		return
+	if style==6:
+		for h in 4:
+			c.diamond(p-Vector2(0,h*6),Vector2(65-h*8,32-h*4),roof.darkened(0.55-h*0.1),OUT,2)
+		for side in [-1,1]:
+			var at := p+Vector2(35*side,-18)
+			face(c,at,[-7,0,-6,-54,0,-69,6,-54,7,0],roof)
+			c.draw_line(at,at-Vector2(0,53),Color("ace6ff"),3)
+		c.draw_circle(p-Vector2(0,60),32,Color("53def342"))
+		c.diamond(p-Vector2(0,60),Vector2(17,33),Color("50dbc4"),Color("e5fbff"),3)
+		c.diamond(p-Vector2(0,60),Vector2(7,18),Color("eaffff"))
+		return
 	if style==2:
 		c.oval(p,Vector2(35,15),Color("1a233577"))
 		for y in [-4,-12,-20]:

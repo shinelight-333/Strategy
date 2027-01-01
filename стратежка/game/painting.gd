@@ -42,6 +42,20 @@ func item_icon(id: String, p: Vector2, s: float):
 		"logs","trunk": wood_icon(p,s)
 		"axe": axe_icon(p,s)
 		"horn": sprite(preload("res://art/commands.tres").get_frame_texture("default",2),p+Vector2(0,17)*s,34*s)
+		"bow":
+			draw_arc(p-Vector2(6,0)*s,17*s,-1.35,1.35,12,GOLD,4*s,true)
+			draw_line(p-Vector2(2,17)*s,p+Vector2(-2,17)*s,PALE,1.5*s)
+			draw_line(p-Vector2(14,0)*s,p+Vector2(16,0)*s,PALE,2*s)
+			diamond(p+Vector2(14,0)*s,Vector2(5,3)*s,ICE)
+		"gold_coin":
+			draw_circle(p,13*s,Color("be7632"))
+			draw_circle(p,10*s,GOLD)
+			diamond(p,Vector2(5,7)*s,Color("ac6429"))
+		"chest_reward":
+			draw_rect(Rect2(p-Vector2(16,11)*s,Vector2(32,23)*s),Color("ad6031"))
+			draw_rect(Rect2(p-Vector2(16,11)*s,Vector2(32,23)*s),GOLD,false,2*s)
+			draw_line(p-Vector2(16,3)*s,p+Vector2(16,-3)*s,INK,2*s)
+			diamond(p,Vector2(5,6)*s,GOLD,INK)
 		"knife":
 			draw_line(p+Vector2(-12,12)*s,p,Color("be7843"),5*s,true)
 			draw_colored_polygon(PackedVector2Array([p+Vector2(-6,1)*s,p+Vector2(14,-15)*s,p+Vector2(9,-3)*s,p+Vector2(-1,6)*s]),PALE)
@@ -63,11 +77,11 @@ func item_icon(id: String, p: Vector2, s: float):
 			draw_colored_polygon(PackedVector2Array([p+Vector2(-15,8)*s,p+Vector2(-9,-9)*s,p+Vector2(5,-12)*s,p+Vector2(15,9)*s,p+Vector2(-4,12)*s]),MUTED)
 			draw_line(p+Vector2(-9,-9)*s,p+Vector2(4,-11)*s,PALE,3*s,true)
 		"core": diamond(p,Vector2(11,17)*s,ICE,PALE,2)
-		"heart","magic":
-			var hue := Color("fb795f") if id=="heart" else Color("65d9ff")
+		"heart","magic","hero_heart","den_core":
+			var hue := Color("fb795f") if id in ["heart","hero_heart"] else Color("65d9ff")
 			diamond(p,Vector2(12,16)*s,hue,INK,2)
 			diamond(p-Vector2(2,3)*s,Vector2(6,9)*s,hue.lightened(0.65))
-		"hide","fang":
+		"hide","fang","tusk":
 			var path := PackedVector2Array()
 			var shape := [-14,-13,-4,-10,5,-10,15,-14,10,-3,14,12,4,9,0,15,-5,9,-14,12,-10,-3] if id=="hide" else [-8,-14,7,-11,6,0,-1,10,-12,16,-6,3]
 			for i in range(0,shape.size(),2):

@@ -298,12 +298,27 @@ func _draw():
 				var pos := point+Vector2(sin(i*12.3)*width*0.38, -fmod(clock*23+i*17,width*0.72))
 				diamond(pos,Vector2(2,4),Color(ICE,glow))
 	game.draw_sites(self)
+	for cell in world.front.s.dens:
+		if world.scout.known.has(cell) and on_screen(iso(cell)):
+			ENCOUNTERS.den(self,cell,world.front.s.dens[cell])
+	for row in world.army.s.fallen.values():
+		if row.home or row.carrier or not on_screen(iso(row.cell)):
+			continue
+		var point := iso(row.cell)
+		var hue := GOLD if row.dead else Color("ff505d")
+		oval(point,Vector2(19,10),INK)
+		draw_line(point-Vector2(9,0),point+Vector2(9,0),hue,5)
+		draw_line(point-Vector2(0,9),point+Vector2(0,9),hue,5)
+		if world.army.s.fallen.size()<=3 or game.cursor_cell()==row.cell:
+			label(point-Vector2(0,21),row.first_name,16,hue,true,true)
 	if game.arrival >= 0:
 		portal_light(iso(world.placed.portal)-Vector2(0,51))
 	var people: Array = world.residents.duplicate()
 	people.sort_custom(func(a,b): return iso(a.cell).y < iso(b.cell).y)
 	var lord_drawn := false
 	for person in people:
+		if not on_screen(person_position(person)):
+			continue
 		if person == game.selected:
 			continue
 		if not lord_drawn and iso(person.cell).y > hero_pos.y:
@@ -319,6 +334,10 @@ func _draw():
 	if game.arrival<0 and (not game.results or game.details):
 		draw_names(people)
 
+func on_screen(point: Vector2) -> bool:
+	return Rect2(Vector2(-150,-150),get_viewport_rect().size+Vector2(300,300)).has_point(to_global(point))
+
+const ENCOUNTERS = preload("res://art/encounters.tres")
 const WOLF_ART = preload("res://art/wolf.tres")
 
 # Разводим силуэты в ближнем бою. Подсветка остаётся на точной клетке.
@@ -334,31 +353,40 @@ func encounter_position(cell: Vector2i) -> Vector2:
 
 func draw_encounter():
 	var fight = world.battle
-	var wolf = fight.wolf
 	for body in fight.bodies:
+		if not on_screen(iso(body.cell)):
+			continue
 		var at := encounter_position(body.cell)
 		var anchor := iso(body.cell)
 		if at!=anchor:
 			draw_line(at,anchor,GOLD,2,true)
 		diamond(anchor,TILE,Color(GOLD,0.22),GOLD,2)
-		WOLF_ART.figure(self,at,1 if hero_pos.x>=at.x else -1,true,clock)
-		label(at-Vector2(0,51),"Трофеи",17,GOLD,true,true)
-	if fight.seen:
-		var pos := wolf_position()
+		if body.get("id","wolf")=="wolf":
+			WOLF_ART.figure(self,at,1 if hero_pos.x>=at.x else -1,true,clock)
+		else:
+			oval(at,Vector2(23,9),INK)
+			diamond(at-Vector2(0,8),Vector2(12,10),GOLD,INK,2)
+		if fight.bodies.size()<=3 or (not fight.seen and body==fight.bodies.front()):
+			label(at-Vector2(0,51),"Трофеи",17,GOLD,true,true)
+	for wolf in fight.visible:
+		var pos := encounter_position(wolf.cell)
+		if not on_screen(pos):
+			continue
 		var side := 1 if hero_pos.x>=pos.x else -1
-		var tint := Color("ff715c")
+		var tint := GOLD if wolf.wild.get("grade")=="leader" else Color("ef9eff") if wolf.wild.get("grade")=="elite" else Color("ff715c")
 		oval(pos,Vector2(39,12),Color("142530ae"))
 		var anchor := iso(wolf.cell)
 		if anchor!=pos:
 			draw_line(pos,anchor,tint,2,true)
 		diamond(anchor,TILE,Color(tint,0.24),tint,2)
-		WOLF_ART.figure(self,pos,side,false,clock)
-		var head := pos+Vector2(-side*12,-71)
+		ENCOUNTERS.figure(self,wolf,pos,side,clock)
+		var head := pos+Vector2(-side*12,-104 if wolf.wild.get("grade")=="leader" else -80)
 		if game.ui.hp:
 			draw_rect(Rect2(head-Vector2(34,5),Vector2(68,10)),INK)
 			draw_rect(Rect2(head-Vector2(32,3),Vector2(64.0*wolf.hp/wolf.max_hp,6)),tint)
 		if game.ui.danger:
-			label(head-Vector2(0,13),"Волк",17,tint,true,true)
+			if fight.visible.size()==1 or wolf==fight.focus():
+				label(head-Vector2(0,13),wolf.full_name,16,tint,true,true)
 	if game.rolling:
 		for dir in [Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]:
 			var cell: Vector2i = world.lord.cell+dir
@@ -381,6 +409,10 @@ func draw_resident(person):
 	if t <= 0:
 		return
 	var pos := person_position(person)
+	if person.unit.wall:
+		pos.y -= 33
+	if person.unit.hero:
+		diamond(pos-Vector2(0,87),Vector2(6,9),GOLD,INK)
 	if t < 1:
 		var origin := iso(world.placed.portal)-Vector2(0,18)
 		var eased := smoothstep(0,1,t)

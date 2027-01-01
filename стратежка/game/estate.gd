@@ -80,7 +80,7 @@ func tick(w):
 			w.food.log_event(w,"Портал готов  ·  зарядов %d" % s.charges,"Поселение")
 	while s.recruit_at>=0 and w.cycle.minutes>=s.recruit_at:
 		s.recruit_at += w.DAY
-		s.reserve = mini(w.rules.sword_stock,s.reserve+w.rules.sword_daily)
+		s.reserve = mini(w.army.cap("sword"),s.reserve+w.rules.sword_daily*w.army.s.level)
 		w.food.log_event(w,"Казарма  ·  доступно мечников %d" % s.reserve,"Поселение")
 
 func has_builder(w) -> bool:
@@ -114,7 +114,7 @@ func consume(w, id: String) -> bool:
 	return false
 
 func train(w, p, id: String) -> String:
-	if not p in w.residents or p.military() or id not in ["builder","farmer"] or p.profession.id==id:
+	if not p in w.residents or p.military() or id not in ["builder","farmer","medic","smith"] or p.profession.id==id:
 		return "Выберите гражданского другой профессии"
 	if not w.plot.has_point(p.cell) or not w.inventory.linked(w):
 		return "Лорд и ученик должны быть во владении"
@@ -219,7 +219,8 @@ func area(id: String, cell: Vector2i) -> Rect2i:
 func refresh_paths(w):
 	resize(w)
 	for cell in s.sites:
-		w.paths.fill_solid_region(area(s.sites[cell].id,cell))
+		if s.sites[cell].id!="gate" or not s.sites[cell].done:
+			w.paths.fill_solid_region(area(s.sites[cell].id,cell))
 
 func requirement(w, id: String) -> String:
 	var key: String = projects[id].unlock
@@ -254,7 +255,7 @@ func validate(w, id: String, cells: Array, moving := false) -> String:
 		for x in range(bounds.position.x,bounds.end.x):
 			for y in range(bounds.position.y,bounds.end.y):
 				var c := Vector2i(x,y)
-				if c==w.lord.cell or seen.has(c) or not w.free_cell(c) or w.food.ground.has(c) or w.wood.ground.has(c) or w.inventory.ground.has(c) or w.logistics.yards.has(c):
+				if c==w.lord.cell or s.sites.has(c) or seen.has(c) or not w.free_cell(c) or w.food.ground.has(c) or w.wood.ground.has(c) or w.inventory.ground.has(c) or w.logistics.yards.has(c):
 					return "Клетка занята  ·  %s" % c
 				seen[c] = true
 	return ""
@@ -281,7 +282,8 @@ func relocate(w, source: Vector2i, cell: Vector2i) -> String:
 	w.paths.fill_solid_region(area(site.id,source),false)
 	s.sites.erase(source)
 	s.sites[cell] = site
-	w.paths.fill_solid_region(area(site.id,cell))
+	if site.id!="gate" or not site.done:
+		w.paths.fill_solid_region(area(site.id,cell))
 	return ""
 
 func finish(w, cell: Vector2i):
@@ -290,9 +292,12 @@ func finish(w, cell: Vector2i):
 	site.progress = spec.work
 	site.done = true
 	site.hp = spec.hp
+	if site.id=="gate":
+		w.paths.set_point_solid(cell,false)
 	if site.id=="store":
 		resize(w)
 	if site.id=="barracks":
+		w.army.open_hall(w)
 		s.reserve = w.rules.sword_daily
 		s.recruit_at = w.cycle.minutes+w.DAY-posmod(w.cycle.minutes-w.rules.guard_daily_time,w.DAY)
 	w.food.log_event(w,"Построено  ·  "+spec.title,"Поселение")

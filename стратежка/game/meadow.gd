@@ -1,4 +1,4 @@
-extends "res://game/estate_ui.gd"
+extends "res://game/defense_ui.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
@@ -155,7 +155,7 @@ func _input(event):
 		pointer = event.position
 		if dragging and (territory or selected) and not details and not results:
 			lock_camera = true
-			focus = (focus-event.relative/field.scale).clamp(-TILE*64,TILE*64)
+			focus = (focus-event.relative/field.scale).clamp(-TILE*world.MAP.size.x,TILE*world.MAP.size.x)
 	if event is InputEventMouseButton:
 		pointer = event.position
 		if event.button_index == MOUSE_BUTTON_MIDDLE:
@@ -457,7 +457,7 @@ func command(id: String):
 		return
 	if day_command(id):
 		return
-	if id in ["attack","strong","block","aim","extract"]:
+	if id in ["attack","strong","block","aim","extract","shoot"]:
 		fight_command(id)
 		return
 	if id.begins_with("resource_") or id=="return_object":
@@ -570,7 +570,7 @@ func select_cell(cell: Vector2i):
 			return
 	if territory:
 		return
-	if fight.seen and world.lord.cell.distance_squared_to(fight.wolf.cell)<=world.cycle.visibility(world,world.lord)**2:
+	if fight.seen and world.lord.cell.distance_squared_to(fight.focus().cell)<=world.cycle.visibility(world,world.lord)**2:
 		walk(cell)
 		return
 	route = world.route(cell)
@@ -591,6 +591,15 @@ func developer_action(code: int):
 				world.finish_turn()
 		KEY_F4:
 			first_summon(true)
+		KEY_F11:
+			world.front.spawn(world,"goblin",world.lord.cell+Vector2i.LEFT*4)
+			fight.observe(world)
+		KEY_F12:
+			if world.placed.has("house"):
+				if world.dome_end>0:
+					world.paths.fill_solid_region(world.footprint("dome",world.placed.dome),false)
+				world.dome_end = 0
+				world.front.night(world,true)
 		KEY_F8:
 			var built := 0
 			for cell in world.estate.s.sites:

@@ -51,6 +51,13 @@ static func index_zone(pool: Array, zone: Dictionary) -> int:
 static func capture(g) -> Dictionary:
 	var w = g.world
 	var data := {"estate":w.estate.s,"zones":[],"saved":{},"people":[],"random":w.battle.rolls.state}
+	data.front = w.front.s
+	data.army = w.army.s
+	data.rng = w.front.rng.state
+	data.enemies = []
+	data.effects = [w.lord.effects,w.battle.wolf.effects]
+	for p in w.front.enemies:
+		data.enemies.append(collect(p,ACTOR+" wild effects"))
 	var objects := parts(g)
 	for key in FIELDS:
 		data[key] = collect(objects[key],FIELDS[key])
@@ -60,6 +67,8 @@ static func capture(g) -> Dictionary:
 		var record := collect(p,PERSON)
 		record.job = p.profession.id
 		record.life = p.life
+		record.unit = p.unit
+		record.effects = p.effects
 		record.zone = index_zone(data.zones,p.zone)
 		record.replacement = p.replacement.duplicate()
 		if record.replacement.has("area"):
@@ -82,6 +91,21 @@ static func restore(g, data: Dictionary) -> bool:
 	for key in FIELDS:
 		if not apply_fields(objects[key],FIELDS[key],data.get(key)):
 			return false
+	if data.has("front"):
+		if not data.front is Dictionary or not data.front.has_all(w.front.s.keys()) or not data.get("army") is Dictionary or not data.army.has_all(w.army.s.keys()) or not data.get("enemies") is Array or not data.get("rng") is int or not data.get("effects") is Array or data.effects.size()!=2:
+			return false
+		w.front.s = data.front
+		w.front.rng.state = data.rng
+		w.army.s = data.army
+		w.lord.effects = data.effects[0]
+		w.battle.wolf.effects = data.effects[1]
+		if w.front.s.key!="":
+			w.front.expand(w)
+		for row in data.enemies:
+			var monster = w.Actor.new(w.rules)
+			if not apply_fields(monster,ACTOR+" wild effects",row) or not actor_ok(w,monster) or not w.front.beasts.has(monster.kind) or monster.faction!="wild" or monster.hp<=0:
+				return false
+			w.front.enemies.append(monster)
 	if not actor_ok(w,w.lord) or not actor_ok(w,w.battle.wolf) or w.lord.hp<=0 or w.battle.seen or w.turn<0:
 		return false
 	if not w.lord.talent.has_all(["id","title","description","rank","bonus"]) or not g.ui.has_all(g.ui_options.keys()) or g.zoom not in [0,1,2]:
@@ -98,6 +122,11 @@ static func restore(g, data: Dictionary) -> bool:
 			p.life.merge(record.life,true)
 		p.cycle = w.cycle
 		p.profession = w.professions[record.job]
+		p.effects.merge(record.get("effects",{}),true)
+		if record.has("unit"):
+			p.unit.merge(record.unit,true)
+		elif p.military():
+			w.army.issue_kit(w,p)
 		if not valid_zone(data,record.get("zone")) or not record.get("replacement") is Dictionary:
 			return false
 		p.zone = data.zones[record.zone]
@@ -120,7 +149,7 @@ static func restore(g, data: Dictionary) -> bool:
 			return false
 		if id!="dome" or w.dome_end!=0:
 			w.paths.fill_solid_region(w.footprint(id,w.placed[id]))
-	for p in [w.battle.wolf]+w.residents:
+	for p in [w.battle.wolf]+w.front.enemies+w.residents:
 		if p.hp>0:
 			w.paths.set_point_solid(p.cell)
 	if data.has("estate"):
@@ -136,6 +165,10 @@ static func restore(g, data: Dictionary) -> bool:
 		w.estate.s.deposits.clear()
 		w.estate.setup(w)
 	w.estate.refresh_paths(w)
+	if not data.has("front"):
+		w.front.generate(w,"legacy-"+str(w.turn))
+		if w.estate.count("barracks"):
+			w.army.open_hall(w)
 	g.modal = false
 	g.remaining = 0
 	return true

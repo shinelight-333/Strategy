@@ -161,6 +161,8 @@ func equip(w, uid: int) -> String:
 	if slot=="none":
 		return "Нет подходящего слота"
 	var remove: bool = worn.get(slot,0)==uid
+	if not remove and w.ranks.keys().find(w.lord.rank)<w.ranks.keys().find(item.rank):
+		return "Недостаточный ранг лорда"
 	var previous := equipped(slot)
 	if free_space(w)-previous.get("extra_space",0)+(0 if remove else item.get("extra_space",0))<0:
 		return "Недостаточно места для смены экипировки"

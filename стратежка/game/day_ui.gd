@@ -17,8 +17,10 @@ func wait_problem() -> String:
 	var urgent: String = stores.urgent()
 	if urgent!="":
 		return urgent+"  ·  F  Еда     V  Вода     B  Магазин"
+	if not world.front.s.raid.is_empty():
+		return "Сначала отразите нападение"
 	if fight.seen and (not fight.protected_by_dome(world,world.lord.cell) or world.residents.any(func(p): return fight.near(world,p))):
-		return "Рядом волк  ·  ожидание опасно"
+		return "Враг рядом  ·  ожидание опасно"
 	return ""
 
 func advance_wait(delta: float):
@@ -135,12 +137,12 @@ func shop():
 		if buying and row.buy<=0:
 			continue
 		var x := 154+332*(i%2)
-		var y := 245+57*floori(i/2.0)
+		var y := 240+45*floori(i/2.0)
 		var active: bool = product==row.id
-		button("offer_"+row.id,Rect2(x,y,320,51),"",active)
-		item_icon(row.id,Vector2(x+30,y+26),1.04)
-		label(Vector2(x+58,y+32),pack.catalog[row.id].title,16,PALE if active else ICE)
-		label(Vector2(x+284,y+32),"%d" % (row.buy if buying else row.sell),18,GOLD,true)
+		button("offer_"+row.id,Rect2(x,y,320,42),"",active)
+		item_icon(row.id,Vector2(x+30,y+21),1.04)
+		label(Vector2(x+58,y+27),pack.catalog[row.id].title,16,PALE if active else ICE)
+		label(Vector2(x+284,y+27),"%d" % (row.buy if buying else row.sell),18,GOLD,true)
 		i += 1
 	panel(Rect2(834,178,452,454))
 	item_icon(product,Vector2(1060,247),2.65)

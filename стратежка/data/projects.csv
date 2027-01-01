@@ -4,3 +4,5 @@ store,Склад,1,28,8,120,280,start,depot
 well,Колодец,0,8,10,60,130,well_plan,fountain
 wall,Частокол,0,2,0,12,100,wall_plan,palisade
 barracks,Казарма,1,45,20,180,400,iron,fort
+gate,Ворота,0,6,2,30,120,wall_plan,gate
+altar,Алтарь воскрешения,1,25,30,135,220,iron,altar
