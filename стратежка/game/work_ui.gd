@@ -1,6 +1,6 @@
 extends "res://game/supplies_ui.gd"
 
-const CATEGORIES := ["Поселение","Жители","Приказы","Добыча","Доставка","Проблемы","Потери","Инструменты","Инвентарь","Бой"]
+const CATEGORIES := ["Поселение","Жители","Приказы","Добыча","Доставка","Проблемы","Потери","Инструменты","Инвентарь","Бой","Время","Потребности","Торговля"]
 const ROWS := 8
 var page := 0
 var original_name := ""
@@ -399,14 +399,14 @@ func catalog():
 func history_panel():
 	var events := filtered_events()
 	window_title("Журнал событий",events.size())
-	label(Vector2(995,119),"День %d    ·    Ход %d" % [1+floori((world.rules.start_minutes+world.elapsed())/1440.0),world.turn+1],18,ICE)
+	label(Vector2(995,119),"День %d    ·    Ход %d" % [world.cycle.number(),world.turn+1],18,ICE)
 	button("all_events",Rect2(153,177,260,43),"✓    Все события" if disabled_categories.is_empty() else "Все события",disabled_categories.is_empty())
 	for i in CATEGORIES.size():
 		var on: bool = CATEGORIES[i] not in disabled_categories
-		var y := 228+i*46
-		button("filter_"+str(i),Rect2(153,y,260,44),"",on)
-		label(Vector2(173,y+29),"✓" if on else "□",19,ICE)
-		label(Vector2(211,y+29),CATEGORIES[i],18,PALE if on else MUTED)
+		var y := 226+i*34
+		button("filter_"+str(i),Rect2(153,y,260,32),"",on)
+		label(Vector2(173,y+22),"✓" if on else "□",17,ICE)
+		label(Vector2(211,y+22),CATEGORIES[i],16,PALE if on else MUTED)
 	draw_line(Vector2(432,170),Vector2(432,660),FRAME)
 	if events.is_empty():
 		label(Vector2(853,421),"По этим фильтрам событий нет",19,MUTED,true)

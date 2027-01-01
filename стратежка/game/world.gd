@@ -30,6 +30,8 @@ var paths := AStarGrid2D.new()
 var lord_active := false
 var groups := {}
 var summoned := false
+var cycle := preload("res://game/cycle.gd").new()
+var supplies := preload("res://game/provisions.gd").new()
 var scout := preload("res://game/scouting.gd").new()
 var battle := preload("res://game/battle.gd").new()
 signal danger
@@ -79,7 +81,10 @@ func _init():
 			if not b.texture:
 				push_error("Нет графики для " + b.id)
 	plot = Rect2i(-Vector2i.ONE * int(rules.plot_side / 2.0), Vector2i.ONE * rules.plot_side)
+	cycle.setup(self)
+	supplies.setup(self)
 	lord = Actor.new(rules)
+	lord.cycle = cycle
 	inventory.setup(self)
 	lord.pack = inventory
 	var weights := PackedFloat32Array()
@@ -258,6 +263,7 @@ func summon() -> String:
 	last.shuffle()
 	for i in count:
 		var person := Resident.new(rules)
+		person.cycle = cycle
 		person.uid = i+1
 		person.cell = cells[i]
 		person.female = sexes[i]
@@ -463,7 +469,7 @@ func finish_turn(sleeping := false):
 			break
 		begin_next_round()
 		partial = false
-	if sleeping and alerts==battle.alerts and not battle.seen:
+	if sleeping and alerts==battle.alerts and not battle.seen and supplies.urgent()=="":
 		lord.change_health(rules.sleep_heal)
 		lord.energy = mini(lord.max_energy,lord.energy+roundi(lord.recovery_amount(0)*(rules.sleep_recovery-1)))
 	for actor in [lord,battle.wolf]+residents:
@@ -472,7 +478,9 @@ func finish_turn(sleeping := false):
 			actor.begin_turn()
 	lord_active = false
 	turn += 1
+	cycle.advance(self)
 	battle.end_turn(self)
+	supplies.tick(self)
 	logistics.tick(self)
 	wood.begin_round()
 	wood.grow(self)
@@ -480,6 +488,8 @@ func finish_turn(sleeping := false):
 	if dome_end > 0 and elapsed() >= dome_end:
 		paths.fill_solid_region(footprint("dome", placed.dome), false)
 		dome_end = 0
+		battle.siege = false
+		food.log_event(self,"Защита купола завершилась","Время")
 
 func step(target: Vector2i, running: bool) -> String:
 	if lord.hp<=0:
@@ -495,6 +505,8 @@ func step(target: Vector2i, running: bool) -> String:
 		return interruption()
 	if not free_cell(target):
 		return "Клетку уже заняли"
+	if lord.travel_cost(running)>lord.round_ap:
+		return "В тумане шаг стоит больше ОД"
 	lord.move_to(target, running)
 	scout.reveal(self,lord)
 	close_action()

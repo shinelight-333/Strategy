@@ -46,14 +46,20 @@ func item_icon(id: String, p: Vector2, s: float):
 			draw_line(p+Vector2(-12,12)*s,p,Color("be7843"),5*s,true)
 			draw_colored_polygon(PackedVector2Array([p+Vector2(-6,1)*s,p+Vector2(14,-15)*s,p+Vector2(9,-3)*s,p+Vector2(-1,6)*s]),PALE)
 			draw_line(p+Vector2(-10,-3)*s,p+Vector2(3,10)*s,GOLD,3*s,true)
-		"clothes":
+		"clothes","leather":
 			var shape := PackedVector2Array()
 			for v in [Vector2(-5,-13),Vector2(-12,-10),Vector2(-17,0),Vector2(-10,4),Vector2(-8,0),Vector2(-9,13),Vector2(9,13),Vector2(8,0),Vector2(10,4),Vector2(17,0),Vector2(12,-10),Vector2(5,-13),Vector2(0,-6),Vector2(-5,-13)]:
 				shape.append(p+v*s)
-			draw_colored_polygon(shape,Color("2d7f9c"))
+			draw_colored_polygon(shape,Color("2d7f9c") if id=="clothes" else Color("af5b33"))
 			draw_polyline(shape,PALE,s,true)
 			draw_line(p+Vector2(-8,5)*s,p+Vector2(8,5)*s,GOLD,3*s,true)
-		"rock":
+		"water":
+			draw_circle(p+Vector2(0,3)*s,13*s,INK)
+			draw_circle(p+Vector2(0,3)*s,11*s,Color("1276ba"))
+			draw_circle(p+Vector2(-3,0)*s,5*s,ICE)
+			draw_rect(Rect2(p-Vector2(5,14)*s,Vector2(10,9)*s),Color("b1e6f4"))
+			draw_rect(Rect2(p-Vector2(6,16)*s,Vector2(12,5)*s),GOLD)
+		"rock","stone":
 			draw_colored_polygon(PackedVector2Array([p+Vector2(-15,8)*s,p+Vector2(-9,-9)*s,p+Vector2(5,-12)*s,p+Vector2(15,9)*s,p+Vector2(-4,12)*s]),MUTED)
 			draw_line(p+Vector2(-9,-9)*s,p+Vector2(4,-11)*s,PALE,3*s,true)
 		"core": diamond(p,Vector2(11,17)*s,ICE,PALE,2)

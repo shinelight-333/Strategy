@@ -42,6 +42,9 @@ func quick_use(i: int):
 	if item.is_empty():
 		open_bag()
 		bag_note = "Выберите вещь и нажмите на ячейку быстрого доступа"
+	elif world.supplies.remaining.has(item.id):
+		call("cancel")
+		say(world.supplies.consume(world,item.id,item.uid))
 	elif pack.catalog[item.id].slot!="none":
 		call("cancel")
 		say(pack.equip(world,item.uid))
@@ -202,6 +205,10 @@ func bag_command(id: String) -> bool:
 			"more": quantity = mini(chosen.amount,quantity+1)
 			"max": quantity = chosen.amount
 			"one": quantity = 1
+			"consume":
+				call("cancel")
+				basket.clear()
+				bag_note = world.supplies.consume(world,chosen.id,chosen.uid)
 			"prefer": pack.prefer(chosen.uid)
 			"give": giving = not giving
 			"stage":
@@ -434,6 +441,8 @@ func draw_actions():
 		button("merge",Rect2(1183,349,185,44),"Объединить",false,chosen.amount<pack.count(chosen.id))
 	elif world.buildings.has(chosen.id):
 		button("use",Rect2(988,349,380,44),"Выбрать место",true)
+	if world.supplies.remaining.has(chosen.id):
+		button("consume",Rect2(988,402,380,44),("Съесть ягоды" if chosen.id=="berries" else "Выпить воду")+"   ×1   ·   %d ОД" % r.consume_ap,true)
 	if pack.can_move(chosen):
 		var amount := mini(quantity,pack.exchange_limit(world,chosen,false))
 		button("store",Rect2(988,456,380,44),"В дом  ×%d    ·    %d ОД" % [amount,r.exchange_ap] if amount else "В дом   ·   недоступно",false,amount>0)

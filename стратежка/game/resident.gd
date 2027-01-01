@@ -57,7 +57,7 @@ var task: String:
 		return "Ждёт приказа"
 
 func capacity() -> float:
-	return profession.carry_base+stats[0]*rules.carry_strength
+	return profession.carry_base+strength()*rules.carry_strength
 
 func berry_limit() -> int:
 	return floori(capacity()/rules.berry_weight)

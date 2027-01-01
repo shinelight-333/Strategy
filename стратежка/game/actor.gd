@@ -10,6 +10,13 @@ var faction := "player"
 var cell := Vector2i.ZERO
 var stats: Array[int] = []
 var rules: Dictionary
+var cycle
+var fogged: bool:
+	get:
+		return cycle!=null and kind!="wolf" and cycle.mist(cell)
+
+func strength() -> float:
+	return stats[0]*(rules.mist_strength if fogged else 1.0)
 var rank := "wood"
 var talent: Dictionary
 var hp: int
@@ -84,7 +91,7 @@ func begin_round(number: int):
 func recovery_amount(load_level: int) -> int:
 	var rates := [rules.recovery_idle, rules.recovery_walk, rules.recovery_run]
 	var base: float = rules.recovery_base + stats[3]*rules.recovery_endurance
-	return roundi(base*rates[load_level])
+	return roundi(base*rates[load_level]*(rules.mist_recovery if fogged else 1.0))
 
 func recover():
 	energy = mini(max_energy,energy+recovery_amount(activity))
@@ -102,7 +109,8 @@ func load_ratio() -> float:
 	return 0.0
 
 func travel_cost(running: bool) -> int:
-	return (rules.run_ap if running else rules.walk_ap)+ceili(load_ratio()*rules.load_ap)
+	var cost: int = (rules.run_ap if running else rules.walk_ap)+ceili(load_ratio()*rules.load_ap)
+	return ceili(cost*(100+rules.mist_step_percent)/100.0) if fogged else cost
 
 func step_energy(fast: bool, value: int) -> int:
 	var extra := ceili(load_ratio()*rules.load_energy)

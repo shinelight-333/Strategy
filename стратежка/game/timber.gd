@@ -81,7 +81,7 @@ func power(w, p, cell: Vector2i, tool: String) -> int:
 	var efficiency: int = 100 if p.kind=="lord" else p.profession.wood_percent
 	var others: int = t.crew.size()-int(p.uid in t.crew)
 	var rate: int = maxi(1,100-others*w.rules.cooperation_penalty)
-	return maxi(1,roundi(tools[tool][t.stage]*p.stats[0]*efficiency*rate/(w.rules.start_stat*10000.0)))
+	return maxi(1,roundi(tools[tool][t.stage]*p.strength()*efficiency*rate/(w.rules.start_stat*10000.0)))
 
 func yield_count(w, p, data: Dictionary, stage: String, tool: String) -> int:
 	var count: int = data.stump if stage=="root" else data.logs
@@ -170,7 +170,7 @@ func grow(w):
 			var target: Vector2i = parent+dir*2
 			if not w.free_cell(target) or target==w.lord.cell or ground.has(target) or w.food.ground.has(target) or w.logistics.yards.has(target) or w.inventory.ground.has(target):
 				continue
-			if w.battle.body_until>0 and w.battle.wolf.cell==target:
+			if w.battle.has_body(target):
 				continue
 			if target.x in [w.bank(target.y),w.bank(target.y)+1]:
 				continue

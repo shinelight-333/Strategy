@@ -20,23 +20,29 @@ func lost_person(p):
 	buttons.clear()
 
 func near_body() -> bool:
-	return fight.body_until>0 and world.March.distance(world.lord.cell,fight.wolf.cell)<=1
+	return fight.body_until>0 and world.March.distance(world.lord.cell,fight.body_cell)<=1
 
-func encounter_at(pos: Vector2) -> bool:
-	if not fight.seen and fight.body_until<=0:
-		return false
-	if cursor_cell()==fight.wolf.cell:
-		return true
-	var d: Vector2 = field.to_local(pos)-field.wolf_position()
-	return absf(d.x)<41 and d.y<9 and d.y>(-54 if fight.seen else -34)
+func encounter_at(pos: Vector2) -> Dictionary:
+	var cell := cursor_cell()
+	if fight.seen:
+		var d: Vector2 = field.to_local(pos)-field.wolf_position()
+		if cell==fight.wolf.cell or (absf(d.x)<41 and d.y<9 and d.y> -54):
+			return {"id":"attack","cell":fight.wolf.cell}
+	for body in fight.bodies:
+		var offset: Vector2 = field.to_local(pos)-field.encounter_position(body.cell)
+		if cell==body.cell or (absf(offset.x)<41 and offset.y<9 and offset.y> -34):
+			return {"id":"extract","cell":body.cell}
+	return {}
 
-func fight_command(id: String, destination := Vector2i.ZERO):
+func fight_command(id: String, destination := Vector2i.MAX):
 	call("cancel")
 	buttons.clear()
 	territory = false
 	threat_banner = 0
 	if id=="sleep":
-		if fight.seen or world.lord.activity>0:
+		if world.supplies.urgent()!="":
+			say(world.supplies.urgent()+"  ·  сначала еда и вода")
+		elif fight.seen or world.lord.activity>0:
 			say("Для сна нужен свободный ход без угрозы")
 		else:
 			world.finish_turn(true)
@@ -47,12 +53,13 @@ func fight_command(id: String, destination := Vector2i.ZERO):
 		rolling = true
 		say("Перекат  ·  выберите подсвеченную клетку или нажмите WASD")
 		return
-	var error: String = fight.perform(world,id,destination if id=="roll" else fight.wolf.cell)
+	var target: Vector2i = fight.body_cell if id=="extract" else fight.wolf.cell
+	var error: String = fight.perform(world,id,target if destination==Vector2i.MAX else destination)
 	if error!="":
 		say(error)
 	elif id=="extract":
 		say("Трофеи извлечены  ·  K  Журнал      E  Инвентарь")
-	elif fight.body_until>0:
+	elif fight.wolf.hp<=0 and fight.body_until>0:
 		say("Волк повержен  ·  извлеките трофеи в течение суток")
 
 func lord_actions():
@@ -60,7 +67,7 @@ func lord_actions():
 		super()
 		return
 	var r := world.rules
-	if near_body():
+	if near_body() and not fight.seen:
 		label(Vector2(868,699),"Тело лесного волка",22,GOLD)
 		label(Vector2(868,726),"До исчезновения   %d мин" % (fight.body_until-world.elapsed()),16,PALE)
 		button("extract",Rect2(867,742,346,45),"Извлечь трофеи   ·   %d ОД" % r.extract_ap,true)
@@ -100,7 +107,7 @@ func _draw():
 		return
 	if fight.seen:
 		var wolf = fight.wolf
-		var state := "Отдыхает" if fight.rest else "Охотится" if fight.can_act(world) else "Настороже"
+		var state := "Отдыхает" if fight.rest else "Отступает" if fight.retreat else "Охотится" if fight.can_act(world) else "У купола" if fight.siege else "Настороже"
 		var pos := Vector2(1100,top_edge()+12)
 		panel(Rect2(pos,Vector2(323,119)))
 		label(pos+Vector2(19,31),"Лесной волк",20,RED)
@@ -111,12 +118,12 @@ func _draw():
 		if threat_banner>0:
 			draw_rect(Rect2(538,top_edge()+10,364,42),Color("471d28ef"))
 			label(Vector2(720,top_edge()+38),"Замечен волк   ·   N  Карта",20,RED,true)
-	if fight.wolf.hp==0 and (near_body() or encounter_at(pointer) or Input.is_physical_key_pressed(KEY_I)):
+	if fight.kills>0 and not fight.seen and (near_body() or not encounter_at(pointer).is_empty() or Input.is_physical_key_pressed(KEY_I)):
 		var pos := Vector2(1045,top_edge()+15)
 		panel(Rect2(pos,Vector2(374,62+fight.loot.size()*32)))
 		label(pos+Vector2(20,33),"Лесной волк   ·   Трофеи",20,GOLD)
 		var y := 62
-		for row in fight.loot.values():
+		for row in fight.drops(world,not fight.bodies.is_empty() and fight.bodies[0].night).values():
 			item_icon(row.id,pos+Vector2(30,y-4),0.72)
 			label(pos+Vector2(54,y),pack.catalog[row.id].title,15)
 			var chance := "%s%%" % row.chance

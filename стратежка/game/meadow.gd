@@ -1,4 +1,4 @@
-extends "res://game/sortie_ui.gd"
+extends "res://game/day_ui.gd"
 
 const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
@@ -30,6 +30,7 @@ func _process(delta: float):
 		big_map.area.hide()
 		queue_redraw()
 		return
+	advance_wait(delta)
 	if rolling and not fight.seen:
 		rolling = false
 	if object_selected and object_action()=="":
@@ -110,12 +111,14 @@ func walk(to: Vector2i):
 	cooldown = 0.095 if running else 0.16
 
 func inspecting() -> bool:
-	return arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!=""
+	return arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!="" or shop_open
 
 func _input(event):
 	if world.lord.hp<=0:
 		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ENTER) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and buttons.get("restart",Rect2()).has_point(event.position)):
 			get_tree().reload_current_scene()
+		return
+	if day_input(event):
 		return
 	if rolling:
 		if event is InputEventMouseButton and event.pressed:
@@ -171,13 +174,15 @@ func _input(event):
 					return
 		if zone_open:
 			return
-		if not modal and not inspecting() and build=="" and over_field() and encounter_at(pointer) and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
-			if event.button_index==MOUSE_BUTTON_RIGHT:
-				cancel()
-				say("Выберите действие на панели" if fight.seen or near_body() else "Подойдите к телу")
-			else:
-				fight_command("attack" if fight.seen else "extract")
-			return
+		if not modal and not inspecting() and build=="" and over_field() and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			var hit := encounter_at(pointer)
+			if not hit.is_empty():
+				if event.button_index==MOUSE_BUTTON_RIGHT:
+					cancel()
+					say("ЛКМ по телу  ·  извлечь трофеи" if hit.id=="extract" else "Выберите действие на панели")
+				else:
+					fight_command(hit.id,hit.cell)
+				return
 		if modal:
 			return
 		if context.has_area():
@@ -432,6 +437,7 @@ func finish_approach():
 		buttons.clear()
 
 func cancel():
+	until_dawn = 0
 	rolling = false
 	object_selected = false
 	auto_goal = ""
@@ -441,6 +447,8 @@ func cancel():
 	timeout = 0
 
 func command(id: String):
+	if day_command(id):
+		return
 	if id in ["attack","strong","block","aim","extract"]:
 		fight_command(id)
 		return
@@ -545,7 +553,7 @@ func select_cell(cell: Vector2i):
 			return
 	if territory:
 		return
-	if fight.seen and world.lord.cell.distance_squared_to(fight.wolf.cell)<=world.rules.lord_sight**2:
+	if fight.seen and world.lord.cell.distance_squared_to(fight.wolf.cell)<=world.cycle.visibility(world,world.lord)**2:
 		walk(cell)
 		return
 	route = world.route(cell)

@@ -202,6 +202,29 @@ func _draw():
 	var build: String = game.build
 	var land := TILE * float(world.plot.size.x)
 	var glow := 0.65 + 0.2 * sin(clock*2)
+	var sunlight: Vector4 = world.cycle.light()
+	var cast: Vector2 = world.cycle.shadow()
+	var lamps := sunlight.w+sunlight.z*0.5
+	var shadows := [hero_pos]
+	for p in world.residents:
+		shadows.append(person_position(p))
+	for pos in shadows:
+		var shadow := PackedVector2Array()
+		for q in [Vector2(-10,0),Vector2(-6,0.36),Vector2(-15,0.57),Vector2(-7,0.68),Vector2(-6,0.81),Vector2(6,0.81),Vector2(7,0.68),Vector2(15,0.57),Vector2(6,0.36),Vector2(10,0),Vector2(0,0.25)]:
+			shadow.append(pos+cast*q.y+Vector2(q.x,0))
+		draw_colored_polygon(shadow,Color("150d403c"))
+	for y in range(world.MAP.position.y,world.MAP.end.y):
+		var water := Vector2i(world.bank(y),y)
+		if world.scout.known.has(water) and world.objects.get(water)=="~":
+			var glint := iso(water)+Vector2(9*sin(y*13.2),5*cos(y*3.1))
+			var light := pow(maxf(0,sin(y*7.7+clock*2.7)),6)
+			draw_line(glint,glint+Vector2(10,1),Color(PALE,light),2,true)
+	if lamps>0.01:
+		for i in 44:
+			var at := iso(Vector2(sin(i*42.1)*10,cos(i*13.9)*10))+Vector2(sin(clock+i)*9,cos(clock*1.12+i)*6)
+			var pulse := lamps*absf(sin(clock*0.9+i))
+			draw_circle(at,6,Color("fee653",0.15*pulse))
+			draw_circle(at,1.8,Color("fff994",pulse))
 	if world.dome_end > 0:
 		# Circumscribe the square, including the corners of the estate.
 		draw_set_transform(Vector2.ZERO, 0, Vector2(1,0.5))
@@ -209,6 +232,10 @@ func _draw():
 			draw_circle(Vector2.ZERO,land.x,Color(0.1,1,1,glow*3/w),false,w,true)
 		draw_circle(Vector2.ZERO,land.x,Color("d4ffff"),false,1.8,true)
 		draw_set_transform(Vector2.ZERO)
+	if world.cycle.night and not game.grid and build=="" and not game.territory and game.work_mode=="":
+		# У кромки опасной зоны показываем точную границу клеток под аркой купола.
+		diamond(Vector2.ZERO,land,Color.TRANSPARENT,Color("3ef3ff28"),6)
+		diamond(Vector2.ZERO,land,Color.TRANSPARENT,Color("89f9ffc9"),1.4)
 	if game.grid or build != "" or game.territory or game.work_mode!="":
 		diamond(Vector2.ZERO, land, Color("a6ffec0d"), ICE, 2)
 		if game.grid:
@@ -253,7 +280,18 @@ func _draw():
 			if absf(offset.x)<width*0.46 and offset.y<0 and offset.y>-width:
 				hidden = true
 				break
-		structure(id,point,Color(1,1,1,0.55 if hidden else 1.0))
+		if id!="dome":
+			oval(point+cast*0.82,Vector2(width*0.46,width*0.17),Color("140f3c45"))
+		var shade := Color.WHITE.lerp(Color("ffcea4"),sunlight.z).lerp(Color("9096cf"),sunlight.w)
+		shade.a = 0.55 if hidden else 1.0
+		structure(id,point,shade)
+		if id=="house" and lamps>0.01:
+			for window in [Vector2(-60,-46),Vector2(-29,-38),Vector2(13,-32),Vector2(65,-53)]:
+				for radius in [38,22,12,6]:
+					draw_circle(point+window,radius,Color(1,0.58,0.13,lamps*shade.a*3.1/radius))
+		if id=="portal":
+			for radius in [96,72,48,31]:
+				draw_circle(point-Vector2(0,45),radius,Color(0.06,0.91,1,lamps*shade.a*6.0/radius))
 		if id == "portal" or id == "dome":
 			for i in 10:
 				var pos := point+Vector2(sin(i*12.3)*width*0.38, -fmod(clock*23+i*17,width*0.72))
@@ -283,7 +321,10 @@ const WOLF_ART = preload("res://art/wolf.tres")
 
 # Разводим силуэты в ближнем бою. Подсветка остаётся на точной клетке.
 func wolf_position() -> Vector2:
-	var pos := iso(world.battle.wolf.cell)
+	return encounter_position(world.battle.wolf.cell)
+
+func encounter_position(cell: Vector2i) -> Vector2:
+	var pos := iso(cell)
 	var delta := pos-hero_pos
 	if absf(delta.x)<78 and absf(delta.y)<60:
 		pos.x = hero_pos.x+(-78 if delta.x<=0 else 78)
@@ -292,22 +333,30 @@ func wolf_position() -> Vector2:
 func draw_encounter():
 	var fight = world.battle
 	var wolf = fight.wolf
-	if fight.seen or fight.body_until>0:
+	for body in fight.bodies:
+		var at := encounter_position(body.cell)
+		var anchor := iso(body.cell)
+		if at!=anchor:
+			draw_line(at,anchor,GOLD,2,true)
+		diamond(anchor,TILE,Color(GOLD,0.22),GOLD,2)
+		WOLF_ART.figure(self,at,1 if hero_pos.x>=at.x else -1,true,clock)
+		label(at-Vector2(0,51),"Трофеи",17,GOLD,true,true)
+	if fight.seen:
 		var pos := wolf_position()
 		var side := 1 if hero_pos.x>=pos.x else -1
-		var tint := Color("ff715c") if fight.seen else GOLD
+		var tint := Color("ff715c")
 		oval(pos,Vector2(39,12),Color("142530ae"))
 		var anchor := iso(wolf.cell)
 		if anchor!=pos:
 			draw_line(pos,anchor,tint,2,true)
 		diamond(anchor,TILE,Color(tint,0.24),tint,2)
-		WOLF_ART.figure(self,pos,side,not fight.seen,clock)
-		var head := pos+Vector2(-side*12,-71 if fight.seen else -45)
-		if fight.seen and game.ui.hp:
+		WOLF_ART.figure(self,pos,side,false,clock)
+		var head := pos+Vector2(-side*12,-71)
+		if game.ui.hp:
 			draw_rect(Rect2(head-Vector2(34,5),Vector2(68,10)),INK)
 			draw_rect(Rect2(head-Vector2(32,3),Vector2(64.0*wolf.hp/wolf.max_hp,6)),tint)
-		if game.ui.danger or not fight.seen:
-			label(head-Vector2(0,13),"Волк" if fight.seen else "Трофеи",17,tint,true,true)
+		if game.ui.danger:
+			label(head-Vector2(0,13),"Волк",17,tint,true,true)
 	if game.rolling:
 		for dir in [Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT]:
 			var cell: Vector2i = world.lord.cell+dir

@@ -23,7 +23,7 @@ func attach(owner_game, compact: bool):
 
 func layout():
 	if small:
-		area.visible = not (game.modal or game.bag_open or game.zone_open or game.overlay!="" or w.lord.hp<=0)
+		area.visible = not (game.modal or game.bag_open or game.zone_open or game.shop_open or game.overlay!="" or w.lord.hp<=0)
 		var s: float = game.ui_scale("mini")
 		area.position = Vector2(7*s,810-143*s)
 		area.size = Vector2(262,136)
@@ -124,7 +124,10 @@ func _draw():
 				sprite(w.buildings[id].texture,pos+Vector2(0,5),clampf(125*factor,35,87))
 		for cell in w.logistics.yards:
 			diamond(point(cell),Vector2(4,3) if small else Vector2(10,6),Color("be7632"),GOLD)
-	if ui.enemies and (w.battle.seen or w.battle.body_until>0):
+	if ui.enemies:
+		for body in w.battle.bodies:
+			diamond(point(body.cell),Vector2(4,4) if small else Vector2(9,8),GOLD,INK)
+	if ui.enemies and w.battle.seen:
 		var marker := point(w.battle.wolf.cell)
 		var hue := Color("ff6655") if w.battle.seen else GOLD
 		diamond(marker,Vector2(5,4) if small else Vector2(11,10),hue,INK,2)

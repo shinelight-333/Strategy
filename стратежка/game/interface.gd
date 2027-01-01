@@ -265,7 +265,7 @@ func bar(y: int, amount: int, limit: int, color: Color, title: String):
 
 func header():
 	panel(Rect2(0,0,1440,48))
-	var mins: int = world.rules.start_minutes+world.elapsed()
+	var sky = world.cycle
 	var settled := world.placed.has("house")
 	var show_stock := settled and (not world.residents.is_empty() or world.placed.size()==world.buildings.size())
 	var x := 22
@@ -306,14 +306,30 @@ func header():
 		var status := "Защита истекла" if world.dome_end==0 else "Купол не установлен"
 		if world.dome_end>0:
 			status = "Купол   %d д. %02d:%02d" % [int(left/1440.0),int(left/60.0)%24,left%60]
-		label(Vector2(801,30),status,16,ICE if world.dome_end>0 else MUTED)
+		label(Vector2(798,20),status,14,ICE if world.dome_end>0 else MUTED)
 	if ui.turn:
-		label(Vector2(1005,30),"Ход  %d" % (world.turn+1),18)
+		label(Vector2(798,39),"Ход  %d" % (world.turn+1),14,PALE)
+	if ui.gold:
+		label(Vector2(982,20),"Золото  %d" % world.supplies.gold,14,GOLD)
+	if ui.water:
+		label(Vector2(982,39),"Фляги  %d" % world.inventory.count("water"),14,ICE)
+	if ui.magic:
+		label(Vector2(1087,20),"Крист.  %d" % world.inventory.count("magic"),14,ICE)
+	if ui.stone:
+		label(Vector2(1087,39),"Камень  %d" % world.inventory.count("stone"),14,PALE)
 	if ui.day:
-		draw_circle(Vector2(1138,24),8,GOLD)
-		label(Vector2(1157,31),"День %d" % (1+int(mins/1440.0)),20,GOLD)
+		var color := ICE if sky.night else GOLD
+		draw_circle(Vector2(1204,14),8,color)
+		if sky.night:
+			draw_circle(Vector2(1209,11),7,NAVY)
+		elif sky.phase!="День":
+			draw_rect(Rect2(1192,16,24,8),NAVY)
+			draw_line(Vector2(1193,17),Vector2(1216,17),color,2)
+		label(Vector2(1224,20),"%s %d" % [sky.phase,sky.number()],15,color)
+		var event: int = sky.rules.dawn_minutes if sky.night else sky.rules.dawn_minutes+sky.rules.daylight_minutes
+		label(Vector2(1193,39),("Рассвет " if sky.night else "Ночь ")+sky.stamp(event),13,MUTED)
 	if ui.time:
-		label(Vector2(1280,31),"%02d:%02d" % [int(mins/60.0)%24,mins%60],20,GOLD)
+		label(Vector2(1300,30),sky.stamp(sky.minutes),20,GOLD)
 	button("settings",Rect2(1377,8,48,32),"",desk=="settings")
 	var pos := Vector2(1401,24)
 	draw_circle(pos,8,GOLD,false,4,true)
@@ -351,12 +367,19 @@ func hint():
 					line = "Первый призыв   ·   %d фермеров   ·   Без расхода хода" % world.summon_count()
 	if world.battle.seen and build=="" and not territory:
 		line = "ЛКМ по волку   ·   Удар       WASD   ·   Шаг       Пробел   ·   Ждать"
+		if world.cycle.night and world.battle.protected_by_dome(world,world.lord.cell):
+			line = "Под защитой купола   ·   За тонкой границей действует туман"
 		if world.battle.last_hit!="":
 			line = world.battle.last_hit+"      ·      ЛКМ  Удар      WASD  Шаг      Пробел  Ждать"
 	elif world.battle.body_until>0:
 		line = "Подойдите к телу и извлеките трофеи   ·   Осталось %d мин" % (world.battle.body_until-world.elapsed())
 	elif not world.residents.is_empty() and world.battle.wolf.hp>0 and route.is_empty() and world.work.is_empty() and not territory:
-		line = "Следы ведут на северо-запад   ·   A  К лесу     R  Сон     N  Карта"
+		if world.cycle.night:
+			line = "Ночью волк сильнее   ·   H  Отзыв выбранных жителей     N  Карта"
+		elif world.cycle.phase=="Вечер":
+			line = "Скоро ночь   ·   Выберите жителей и нажмите H для возвращения"
+		else:
+			line = "Следы ведут на северо-запад   ·   A  К лесу     R  Сон     N  Карта"
 	if timeout > 0:
 		line = notice
 	var y := field_bottom()-49

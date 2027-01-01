@@ -103,7 +103,12 @@ func run():
 	game.cancel()
 	check(game.route.is_empty(), "Отмена")
 	var deadline = 1 + 5*1440/w.rules.minutes_per_turn
-	while w.turn < deadline - 1:
+	# Изолируем срок купола от голода. Смерть останавливает время.
+	for i in range(deadline+2*w.rules.shield_days):
+		if w.turn>=deadline-1 or hero.hp<=0:
+			break
+		w.supplies.remaining.berries = w.supplies.limit("berries")
+		w.supplies.remaining.water = w.supplies.limit("water")
 		w.finish_turn()
 	check(w.dome_end > 0 and not w.free_cell(Vector2i(6,1)), "Последний ход защиты")
 	w.finish_turn()

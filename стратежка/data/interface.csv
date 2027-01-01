@@ -10,6 +10,10 @@ turn,top,Номер хода,1
 day,top,День,1
 time,top,Время,1
 warning,top,Пустые запасы дома,0
+gold,top,Золотые монеты,1
+water,top,Фляги лорда,1
+magic,top,Магические кристаллы лорда,1
+stone,top,Камень у лорда,1
 name,marks,Имя,1
 grade,marks,Ранг,1
 hp,marks,Здоровье,1

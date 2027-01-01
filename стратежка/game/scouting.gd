@@ -13,7 +13,7 @@ func setup(w):
 	rebuild(w.MAP)
 
 func reveal(w, actor):
-	var radius: int = w.rules.lord_sight if actor==w.lord else w.rules.resident_sight
+	var radius: int = w.cycle.visibility(w,actor)
 	var count := known.size()
 	for y in range(-radius,radius+1):
 		var span := floori(sqrt(radius*radius-y*y))
@@ -26,10 +26,10 @@ func reveal(w, actor):
 	w.battle.observe(w)
 
 func sees(w, cell: Vector2i) -> bool:
-	if w.lord.hp>0 and w.lord.cell.distance_squared_to(cell)<=w.rules.lord_sight**2:
+	if w.lord.hp>0 and w.lord.cell.distance_squared_to(cell)<=w.cycle.visibility(w,w.lord)**2:
 		return true
 	for p in w.residents:
-		if p.hp>0 and p.cell.distance_squared_to(cell)<=w.rules.resident_sight**2:
+		if p.hp>0 and p.cell.distance_squared_to(cell)<=w.cycle.visibility(w,p)**2:
 			return true
 	return false
 

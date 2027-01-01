@@ -4,9 +4,35 @@ var world
 var rng := RandomNumberGenerator.new()
 var revision := -1
 var exploration := -1
+var sun_step := -1
+var lighting := ShaderMaterial.new()
+var light_stamp := []
+
+func _ready():
+	var layer := Polygon2D.new()
+	layer.polygon = PackedVector2Array([Vector2(-3200,-2200),Vector2(3200,-2200),Vector2(3200,2200),Vector2(-3200,2200)])
+	lighting.shader = preload("res://art/daylight.gdshader")
+	layer.material = lighting
+	add_child(layer)
+	update_light()
+
+func update_light():
+	var stamp := [world.cycle.minutes,world.placed.size(),world.dome_end>0]
+	if light_stamp==stamp:
+		return
+	light_stamp = stamp
+	lighting.set_shader_parameter("sky",world.cycle.light())
+	lighting.set_shader_parameter("crimson",world.cycle.night)
+	lighting.set_shader_parameter("dome",world.dome_end>0)
+	lighting.set_shader_parameter("boundary",TILE*world.plot.size.x)
+	for id in ["house","portal"]:
+		lighting.set_shader_parameter(id,iso(world.placed[id]) if world.placed.has(id) else Vector2(5000,5000))
 
 func _process(_delta):
-	if revision!=world.wood.revision or exploration!=world.scout.revision:
+	update_light()
+	var angle := floori(world.cycle.minute()/30.0)
+	if sun_step!=angle or revision!=world.wood.revision or exploration!=world.scout.revision:
+		sun_step = angle
 		exploration = world.scout.revision
 		revision = world.wood.revision
 		queue_redraw()
@@ -44,6 +70,7 @@ func _draw():
 	stream()
 	world.scout.paint(self,Vector2.ZERO,1.0)
 	mist_edge()
+	var cast: Vector2 = world.cycle.shadow()
 	var cells: Array = world.objects.keys()
 	cells.sort_custom(func(a,b): return a.x+a.y < b.x+b.y)
 	for cell in cells:
@@ -53,20 +80,15 @@ func _draw():
 		var p := iso(cell)
 		oval(p+Vector2(16,6), Vector2(38,11), Color("10394655"))
 		if kind in ["T","O"] and world.wood.trees[cell].stage=="fell":
-			draw_line(p,p+Vector2(84,39),Color("0c414e44"),18,true)
-			oval(p+Vector2(88,40),Vector2(43,15),Color("10394633"))
+			draw_line(p,p+cast,Color("14184249"),16,true)
+			oval(p+cast,Vector2(44,17),Color("19134140"))
 		match kind:
 			"R": rock(p, 1)
 			_:
 				var t: Dictionary = world.wood.trees[cell]
 				if t.stage=="fell":
 					tree(p,kind=="O",t.size)
-	for i in 12:
-		var p := Vector2(-980+i*143,-740)
-		var shift := Vector2(1570,1350)
-		var dx := Vector2(rng.randf_range(12,75),0)
-		draw_polygon(PackedVector2Array([p,p+dx,p+shift+dx*3,p+shift]),
-			PackedColorArray([Color("fff59e48"), Color("fff59e3a"),Color("fff59e00"),Color("fff59e00")]))
+
 
 func mist_edge():
 	# Мягкая кромка закрывает ступени сетки, не раскрывая рельеф.
