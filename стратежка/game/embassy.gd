@@ -99,7 +99,7 @@ func transfer(w,id: String,n: int):
 					var item: Dictionary = w.inventory.create(id)
 					if id=="axe":
 						item.durability = w.wood.tools.axe.durability
-					w.inventory.house.append(item)
+					w.inventory.put(w.inventory.house,item)
 			else:
 				for item in w.inventory.house.duplicate():
 					if item.id==id and n<0:

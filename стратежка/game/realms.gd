@@ -389,7 +389,7 @@ func tick(w):
 						if p.hp<=0:
 							w.battle.finish_victim(w,null,p)
 						break
-	if s.towns.is_empty():
+	if s.towns.is_empty() and not w.estate.count("quarry"):
 		return
 	for t in s.towns.values():
 		if t.state=="free" and t.contact and not t.deployed and t.shield<=w.elapsed() and w.front.nearby(w,t,w.rules.realm_radius):
@@ -505,8 +505,10 @@ func produce(w):
 		trade.transfer(w,"fiber",1)
 	if e.count("hunt") and workers.has("hunter"):
 		trade.transfer(w,"hide",1)
-	if e.count("quarry"):
-		trade.transfer(w,"clay" if s.day%2 else "salt",1)
+	var stone: int = e.count("quarry")*w.rules.quarry_stone
+	if stone>0:
+		trade.transfer(w,"stone",stone)
+		w.food.log_event(w,"Каменоломня  ·  камень +%d" % stone,"Доставка")
 	if e.count("mine") and workers.has("miner"):
 		var pool := ["coal","copper","tin","silver","gold_ore","mithril","adamant"]
 		for vein in e.s.deposits:

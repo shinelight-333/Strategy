@@ -436,9 +436,9 @@ func draw_actions():
 		button("equip",Rect2(988,349,380,44),("Снять" if worn else "Надеть")+"    ·    %d ОД" % r.equip_ap,false,chosen.durability!=0 or worn)
 		if chosen.id=="axe":
 			button("prefer",Rect2(988,402,380,44),"Выбран для работы" if pack.preferred==chosen.uid else "Выбрать для работы",pack.preferred==chosen.uid,chosen.durability>0)
-	elif chosen.id in pack.GOODS:
+	elif pack.stackable(chosen.id):
 		button("split",Rect2(988,349,184,44),"Разделить",false,quantity<chosen.amount)
-		button("merge",Rect2(1183,349,185,44),"Объединить",false,chosen.amount<pack.count(chosen.id))
+		button("merge",Rect2(1183,349,185,44),"Объединить",false,pack.items.any(func(other): return other.uid!=chosen.uid and pack.compatible(chosen,other)))
 	elif world.buildings.has(chosen.id):
 		button("use",Rect2(988,349,380,44),"Выбрать место",true)
 	if world.supplies.remaining.has(chosen.id):

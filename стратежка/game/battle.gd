@@ -235,7 +235,9 @@ func act(w) -> bool:
 				break
 			siege = false
 			w.paths.set_point_solid(wolf.cell,false)
+			var origin: Vector2i = wolf.cell
 			wolf.move_to(plan.next,true)
+			w.enemy_moved.emit(wolf,origin,wolf.cell)
 			w.paths.set_point_solid(wolf.cell)
 			observe(w)
 		moved = true
@@ -291,6 +293,8 @@ func inflict(w,source,target,ailment: String):
 			if target!=w.lord:
 				w.paths.set_point_solid(target.cell,false)
 				w.paths.set_point_solid(cell)
+			if target.faction=="wild":
+				w.enemy_moved.emit(target,target.cell,cell)
 			target.cell = cell
 			if target.faction=="player":
 				w.scout.reveal(w,target)

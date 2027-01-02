@@ -20,6 +20,12 @@ func _draw():
 		end_panel()
 	if over_field() and build=="" and not boxing and not dragging and not buttons.get("journal",Rect2()).has_point(pointer):
 		var cell := resource_at()
+		if world.estate.s.deposits.has(cell):
+			var at := (pointer+Vector2(18,18)).clamp(Vector2(8,60),Vector2(1072,field_bottom()-82))
+			panel(Rect2(at,Vector2(360,75)))
+			label(at+Vector2(18,30),"Валун   ·   Камень ×%d" % world.estate.s.deposits[cell].stone,18,GOLD)
+			label(at+Vector2(18,55),"ПКМ   Добыть лично" + ("     ЛКМ   Жители" if world.summoned else ""),16,ICE)
+			return
 		if world.wood.trees.has(cell) or world.wood.ground.has(cell):
 			if Input.is_physical_key_pressed(KEY_ALT) or work_mode in ["chop","carry"] or cursor_cell()==cell:
 				wood_info(cell)
@@ -99,6 +105,8 @@ func wood_info(cell: Vector2i):
 	label(pos+Vector2(18,206),"ПКМ   Действия" if world.plot.has_point(cell) else "За границей владения",16,ICE)
 
 func object_action() -> String:
+	if world.estate.s.deposits.has(menu_target):
+		return "mine"
 	if world.food.ripe.has(menu_target):
 		return "gather"
 	if world.wood.trees.has(menu_target):
@@ -106,6 +114,12 @@ func object_action() -> String:
 	return ""
 
 func resource_panel():
+	if object_action()=="mine":
+		var rock: Dictionary = world.estate.s.deposits[menu_target]
+		label(Vector2(436,703),"Валун",22,GOLD)
+		label(Vector2(436,741),"Камень ×%d     ·     Руда ×%d" % [rock.stone,rock.ore],18)
+		label(Vector2(436,780),"После добычи валун исчезнет",16,ICE)
+		return
 	var berries := object_action()=="gather"
 	var x := 436
 	var dist := world.lord.cell.distance_to(menu_target)
@@ -126,6 +140,12 @@ func resource_actions():
 	var action := object_action()
 	var near := world.March.distance(world.lord.cell,menu_target)<=1
 	var have := world.lord.axe>0
+	if action=="mine":
+		button("resource_approach",Rect2(869,682,261,45),"Подойти к валуну",false,not near)
+		button("resource_miners",Rect2(1140,682,270,45),"Поручить жителям",false,world.summoned)
+		button("resource_personal",Rect2(869,740,261,45),"Добыть камень",true,near)
+		button("return_object",Rect2(1140,740,270,45),"К лорду   Esc")
+		return
 	var verb: String = {"gather":"Собрать ягоды","root":"Выкорчевать пень","chop":"Рубить дерево"}.get(action,"Нет работы")
 	if world.wood.trees.get(menu_target,{}).get("stage","")=="process":
 		verb = "Обработать ствол"
@@ -134,6 +154,20 @@ func resource_actions():
 	button("resource_personal",Rect2(869,740,261,45),verb,true,near and world.can_work(action,menu_target) and (have or action=="gather"))
 	button("return_object",Rect2(1140,740,270,45),"К лорду   Esc")
 
+func rock_panel(pos: Vector2):
+	var rock: Dictionary = world.estate.s.deposits[menu_target]
+	var near := world.March.distance(world.lord.cell,menu_target)<=1
+	panel(Rect2(pos,Vector2(402,381)))
+	item_icon("stone",pos+Vector2(47,45),1.2)
+	label(pos+Vector2(86,50),"Валун",24,GOLD)
+	button("object_close",Rect2(pos+Vector2(342,17),Vector2(40,35)),"×")
+	label(pos+Vector2(24,93),"Камень ×%d     ·     Железная руда ×%d" % [rock.stone,rock.ore],18)
+	label(pos+Vector2(24,126),"Добыча   ·   %d ОД   ·   %d сил" % [world.rules.mining_ap,world.rules.mining_energy],17,ICE)
+	label(pos+Vector2(24,160),"Валун исчезнет. Q — подобрать добычу.",15,MUTED)
+	button("approach",Rect2(pos+Vector2(24,185),Vector2(354,46)),"Подойти к валуну",not near,not near)
+	button("personal",Rect2(pos+Vector2(24,242),Vector2(354,46)),"Добыть камень",true,near)
+	button("miners",Rect2(pos+Vector2(24,302),Vector2(354,46)),"Поручить жителям",false,world.summoned)
+
 func object_panel():
 	var berries := world.food.ripe.has(menu_target)
 	var action := object_action()
@@ -141,6 +175,9 @@ func object_panel():
 	var ready := world.can_work(action,menu_target)
 	var have := world.lord.axe>0
 	var pos := Vector2(26 if (field.transform*iso(menu_target)).x>800 else 1014,63)
+	if action=="mine":
+		rock_panel(pos)
+		return
 	panel(Rect2(pos,Vector2(402,420)))
 	var title := "Ягодный куст" if berries else world.wood.title(menu_target)
 	if berries:

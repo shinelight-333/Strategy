@@ -35,7 +35,7 @@ unit_scroll,Свиток войск,1,none,book,Призывает бойца
 den_core,Ядро логова,3,none,trophy,Трофей уничтоженного логова
 chest_reward,Системный сундук,5,none,trophy,Открывается в окне обороны
 diplomat_book,Книга дипломата,2,none,book,Подготовить посланника в окне соседей
-clay,Глина,3,none,material,Сырьё каменоломни
+clay,Глина,3,none,material,Материал для производства
 coal,Уголь,3,none,material,Топливо плавильни
 copper,Медная руда,4,none,material,Сырьё шахты
 tin,Оловянная руда,4,none,material,Сырьё шахты

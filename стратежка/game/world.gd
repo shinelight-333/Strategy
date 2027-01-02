@@ -43,6 +43,7 @@ var battle := preload("res://game/battle.gd").new()
 signal danger
 signal resident_lost(person)
 signal resident_moved(person, origin, destination)
+signal enemy_moved(enemy, origin, destination)
 
 func table(name: String) -> Dictionary:
 	var f := FileAccess.open("res://data/" + name + ".csv", FileAccess.READ)
@@ -354,7 +355,16 @@ func imitate(members: Array):
 	if allowed.size()!=helpers.size():
 		food.log_event(self,"Вне зоны  ·  нужен приказ","Проблемы")
 	if not allowed.is_empty():
-		var error := food.issue(self,allowed,work.action,work.cell,false,false,true)
+		var error := ""
+		if work.action=="mine":
+			var zone := logistics.draft(self,"mine",work.cell)
+			zone.radius = 0
+			error = Duties.assign(self,allowed,"mine",work.cell,false,zone)
+			if error=="":
+				for p in allowed:
+					p.mimic = true
+		else:
+			error = food.issue(self,allowed,work.action,work.cell,false,false,true)
 		if error!="":
 			food.log_event(self,error,"Проблемы")
 
@@ -396,13 +406,13 @@ func can_work(action: String, cell: Vector2i) -> bool:
 func start_work(action: String, cell: Vector2i) -> String:
 	if battle.seen and battle.near(self,lord):
 		return "Рядом волк  ·  работа опасна"
-	if action not in ["gather","chop","root"] or not can_work(action,cell):
+	if action not in ["gather","chop","root","mine"] or not can_work(action,cell):
 		return "Работа уже закончена"
 	if March.distance(lord.cell,cell)>1:
 		return "Сначала подойдите к цели"
-	if action!="gather" and lord.axe<=0:
-		return "Возьмите топор в доме"
-	if action!="gather":
+	if action in ["chop","root"]:
+		if lord.axe<=0:
+			return "Возьмите топор в доме"
 		inventory.active_tool = inventory.tool().uid
 	work = {"action":action,"cell":cell}
 	imitate(residents)
@@ -420,6 +430,20 @@ func work_step() -> String:
 	if March.distance(lord.cell,cell)>1 or not can_work(work.action,cell):
 		end_work()
 		return "Работа завершена"
+	if work.action=="mine":
+		if lord.energy<rules.mining_energy:
+			end_work()
+			return "Не хватает сил  ·  Пробел для отдыха"
+		if not open_action(rules.mining_ap) or work.is_empty():
+			return interruption()
+		if not can_work("mine",cell):
+			end_work()
+			return "Валун уже разобран"
+		lord.exert(rules.mining_ap,rules.mining_energy)
+		var mined := Duties.extract_rock(self,cell,rules.mining_batch)
+		end_work()
+		close_action()
+		return "Добыто камня  ·  %d  ·  Q — подобрать с земли" % mined
 	if not berries and (lord.axe<=0 or lord.energy<rules.cut_energy):
 		end_work()
 		return "Нужен новый топор" if lord.axe<=0 else "Не хватает сил  ·  Пробел для отдыха"

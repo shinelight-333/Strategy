@@ -7,6 +7,14 @@ var clock := 0.0
 var trails := {}
 var positions := {}
 
+func track_enemy(p, origin: Vector2i, destination: Vector2i):
+	# Не показываем путь, пройденный в тумане войны.
+	if p not in world.battle.visible or not world.scout.sees(world,destination):
+		trails.erase(p)
+		positions.erase(p)
+		return
+	track_step(p,origin,destination)
+
 func track_step(p, origin: Vector2i, destination: Vector2i):
 	if not trails.has(p):
 		trails[p] = []
@@ -350,7 +358,15 @@ const WOLF_ART = preload("res://art/wolf.tres")
 
 # Разводим силуэты в ближнем бою. Подсветка остаётся на точной клетке.
 func wolf_position() -> Vector2:
-	return encounter_position(world.battle.wolf.cell)
+	return enemy_position(world.battle.wolf)
+
+func enemy_position(p) -> Vector2:
+	var pos := person_position(p)
+	var offset := pos-hero_pos
+	# Плавно разводим силуэты у лорда, в том числе при смене стороны.
+	var separation := 1.0-smoothstep(30.0,65.0,absf(offset.y))
+	pos.x += clampf(offset.x/32.0,-1,1)*maxf(0,78-absf(offset.x))*separation
+	return pos
 
 func encounter_position(cell: Vector2i) -> Vector2:
 	var pos := iso(cell)
@@ -382,13 +398,16 @@ func draw_encounter():
 			world.professions.sword.art.figure(self,guard.wild.look,at,74)
 			label(at-Vector2(0,86),guard.full_name,15,GOLD,true,true)
 	for wolf in fight.visible:
-		var pos := encounter_position(wolf.cell)
+		var pos := enemy_position(wolf)
 		if not on_screen(pos):
 			continue
 		var side := 1 if hero_pos.x>=pos.x else -1
+		if trails.has(wolf):
+			var next: Vector2 = trails[wolf].front()
+			side = 1 if next.x>=person_position(wolf).x else -1
 		var tint := GOLD if wolf.wild.get("grade")=="leader" else Color("ef9eff") if wolf.wild.get("grade")=="elite" else Color("ff715c")
 		oval(pos,Vector2(39,12),Color("142530ae"))
-		var anchor := iso(wolf.cell)
+		var anchor := person_position(wolf)
 		if anchor!=pos:
 			draw_line(pos,anchor,tint,2,true)
 		diamond(anchor,TILE,Color(tint,0.24),tint,2)
@@ -559,7 +578,7 @@ func draw_lord():
 	oval(hero_pos,Vector2(25,6),Color("487561"))
 	var bob := absf(sin(clock*19))*4 if hero_pos.distance_to(iso(world.lord.cell)) > 1 else 0.0
 	sprite(LORD,hero_pos+Vector2(0,5-bob),65)
-	if not world.work.is_empty() and world.work.action!="gather":
+	if not world.work.is_empty() and world.work.action in ["chop","root"]:
 		var side := -1 if iso(world.work.cell).x<hero_pos.x else 1
 		axe_icon(hero_pos+Vector2(side*29,-48+sin(clock*18)*5),1.35)
 	var head := hero_pos-Vector2(0,103)

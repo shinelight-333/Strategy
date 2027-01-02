@@ -94,7 +94,7 @@ func trade(w, id: String, quantity: int, buying: bool) -> String:
 			return "Не хватает золота"
 		if quantity>floori(float(pack.free_space(w))/data.litres):
 			return "Недостаточно места в инвентаре"
-		if id in pack.GOODS:
+		if pack.stackable(id):
 			pack.add(pack.create(id,quantity))
 		else:
 			for i in quantity:

@@ -190,7 +190,7 @@ func needs():
 	check(p.hp<hp,"Ущерб при истощении")
 	var d = e.s.deposits[ROCK]
 	d.new = false
-	d.stone -= 12
+	d.stone -= 1
 	w.lord.cell = Vector2i(-5,4)
 	w.inventory.collect(w,w.inventory.row("rock",1,ROCK))
 	check(not e.s.deposits.has(ROCK),"Валун в инвентаре")
@@ -211,9 +211,9 @@ func development():
 	check(w.issue([w.residents[4]],"gather",BUSH)=="","Ягоды")
 	for i in 86:
 		w.finish_turn()
-		if e.s.stock.stone>=8 and w.wood.stock>=28 and e.supply_count(w,"builder_book")>0:
+		if e.s.stock.stone>=w.rules.deposit_stone and w.wood.stock>=28 and e.supply_count(w,"builder_book")>0:
 			break
-	check(e.s.stock.ore>0 and e.s.stock.stone>=8,"Руда и камень доставлены")
+	check(e.s.stock.ore>0 and e.s.stock.stone>=w.rules.deposit_stone,"Руда и камень доставлены")
 	check(not e.s.deposits.get(ROCK,{"new":false}).new,"Первая добыча")
 	check(e.supply_count(w,"builder_book")==1,"Книга из залежи")
 	check(e.train(w,farmer,"builder")=="" and farmer.hp==hp and farmer.equipment==eq and farmer.uid==1,"Обучение сохраняет жителя")
@@ -223,6 +223,13 @@ func development():
 	print("day one: ",w.turn," wood=",w.wood.stock," minerals=",e.s.stock)
 	if failures:
 		return
+	check(e.build(w,"quarry",[ready_sites("quarry")[0]])=="","Закладка каменоломни")
+	check(w.Duties.assign(w,[farmer],"construct")=="","Строительство каменоломни")
+	for i in 100:
+		w.finish_turn()
+		if e.count("quarry") and e.s.stock.stone>=w.rules.quarry_stone:
+			break
+	check(e.count("quarry")==1 and e.s.stock.stone>=w.rules.quarry_stone,"Камень поступил за смену")
 	var spot: Vector2i = ready_sites("store")[0]
 	var before: int = w.wood.stock
 	check(e.build(w,"store",[spot])=="" and w.wood.stock<before,"Закладка склада")

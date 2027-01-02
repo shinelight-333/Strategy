@@ -183,7 +183,7 @@ func clear_den(w,cell: Vector2i,who) -> String:
 func reward(w,id: String,rank := "wood"):
 	var item: Dictionary = w.inventory.create(id)
 	item.rank = rank
-	w.inventory.house.append(item)
+	w.inventory.put(w.inventory.house,item)
 
 func ecology(w):
 	for cell in s.dens:
@@ -412,7 +412,9 @@ func walk(w,p,to: Vector2i) -> bool:
 	if w.battle.protected_by_dome(w,next):
 		return false
 	w.paths.set_point_solid(p.cell,false)
+	var origin: Vector2i = p.cell
 	p.move_to(next,fast)
+	w.enemy_moved.emit(p,origin,next)
 	w.paths.set_point_solid(p.cell)
 	w.battle.observe(w)
 	return true

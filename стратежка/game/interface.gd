@@ -110,6 +110,18 @@ func on_map(point: Vector2) -> Vector2:
 func cursor_cell() -> Vector2i:
 	return unproject(on_map(pointer))
 
+func rock_at(cell: Vector2i) -> Vector2i:
+	if world.estate.s.deposits.has(cell):
+		return cell
+	var local := on_map(pointer)
+	for dir in [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.ONE]:
+		var rock: Vector2i = cell+dir
+		if world.estate.s.deposits.has(rock) and world.scout.known.has(rock):
+			var offset := local-iso(rock)+Vector2(2,5)
+			if (offset/Vector2(20,12)).length_squared()<=1:
+				return rock
+	return cell
+
 func resource_at() -> Vector2i:
 	var local: Vector2 = on_map(pointer)
 	var cell := cursor_cell()
@@ -125,6 +137,9 @@ func resource_at() -> Vector2i:
 			continue
 		if (local-iso(pile)-Vector2(23,-1)).length()<=18:
 			return pile
+	var rock := rock_at(cell)
+	if world.estate.s.deposits.has(rock):
+		return rock
 	if world.food.ripe.has(cell) or world.food.ground.has(cell) or world.wood.trees.has(cell) or world.wood.ground.has(cell):
 		return cell
 	for bush in world.food.ripe:
@@ -185,6 +200,7 @@ func _draw():
 		buttons["lord"] = Rect2(292,677,118,116)
 		worker_panel()
 	else:
+		buttons["lord"] = Rect2(292,677,118,116)
 		lord_panel()
 	end_panel()
 	start_panel("actions",Vector2(1440,810))
@@ -333,11 +349,13 @@ func hint():
 		return
 	var line := "WASD   Шаг      ЛКМ   Маршрут      Колесо   Масштаб      I   Лорд"
 	if not world.residents.is_empty():
-		line = "ПКМ   Дерево или куст     ·     Топоры дома   %d     ·     У лорда   %d / %d" % [world.wood.axes,world.lord.axe,world.wood.tools.axe.durability]
+		line = "ПКМ   Дерево, валун или куст     ·     Топоры дома   %d     ·     У лорда   %d / %d" % [world.wood.axes,world.lord.axe,world.wood.tools.axe.durability]
 	if not world.work.is_empty():
 		var cell: Vector2i = world.work.cell
 		if world.work.action=="gather":
 			line = "Сбор ягод    ·    Осталось %d" % world.food.ripe[cell]
+		elif world.work.action=="mine":
+			line = "Добыча камня"
 		elif world.wood.trees.has(cell):
 			var t: Dictionary = world.wood.trees[cell]
 			line = "%s   %d / %d    ·    Топор   %d / %d" % [world.wood.STAGES[t.stage],t.done,t.data[t.stage],world.lord.axe,world.wood.tools.axe.durability]
@@ -371,6 +389,8 @@ func hint():
 			line = "Скоро ночь   ·   Выберите жителей и нажмите H для возвращения"
 		else:
 			line = "Следы ведут на северо-запад   ·   A  К лесу     R  Сон     N  Карта"
+	if not territory and build=="" and not world.battle.seen and get("lock_camera"):
+		line = "Свободный обзор   ·   Tab или портрет вернут камеру к лорду"
 	if timeout > 0:
 		line = notice
 	var y := field_bottom()-49

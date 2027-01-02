@@ -5,12 +5,14 @@ const Field = preload("res://game/field.gd")
 const KEYS := {KEY_W:Vector2i.UP, KEY_A:Vector2i.LEFT, KEY_S:Vector2i.DOWN, KEY_D:Vector2i.RIGHT}
 var cooldown := 0.0
 var debug_index := 0
+var professions_open := false
 
 func _ready():
 	field = Field.new()
 	field.game = self
 	field.world = world
 	world.resident_moved.connect(field.track_step)
+	world.enemy_moved.connect(field.track_enemy)
 	world.danger.connect(danger_alert)
 	world.resident_lost.connect(lost_person)
 	field.z_index = -1
@@ -66,7 +68,7 @@ func _process(delta: float):
 			results = true
 	if selected and (not lock_camera or details):
 		focus = field.person_position(selected)
-	elif not selected and not territory:
+	elif not selected and not territory and not lock_camera:
 		focus = field.hero_pos
 	field.scale = Vector2.ONE*ZOOMS[zoom]
 	var center := CENTER
@@ -112,15 +114,30 @@ func walk(to: Vector2i):
 	if error != "":
 		route.clear()
 		say(error)
+	else:
+		lock_camera = false
 	cooldown = 0.095 if running else 0.16
 
 func inspecting() -> bool:
-	return estate_page!="" or plan_id!="" or arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!="" or shop_open
+	return professions_open or estate_page!="" or plan_id!="" or arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!="" or shop_open
 
 func _input(event):
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE and not event.pressed:
+		dragging = false
 	if world.lord.hp<=0:
 		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ENTER) or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and buttons.get("restart",Rect2()).has_point(event.position)):
 			get_tree().reload_current_scene()
+		return
+	if professions_open:
+		if event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE:
+			close_professions()
+		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			if event.button_index==MOUSE_BUTTON_LEFT:
+				for id in buttons:
+					if buttons[id].has_point(event.position):
+						command(id)
+						return
+			close_professions()
 		return
 	if estate_input(event) or day_input(event):
 		return
@@ -153,7 +170,7 @@ func _input(event):
 		return
 	if event is InputEventMouseMotion:
 		pointer = event.position
-		if dragging and (territory or selected) and not details and not results:
+		if dragging and not modal and not details and not results:
 			lock_camera = true
 			focus = (focus-event.relative/field.scale).clamp(-TILE*world.MAP.size.x,TILE*world.MAP.size.x)
 	if event is InputEventMouseButton:
@@ -289,7 +306,11 @@ func _input(event):
 			KEY_SHIFT: command("run")
 			KEY_SPACE: command("wait")
 			KEY_R: fight_command("sleep")
-			KEY_TAB: command("view")
+			KEY_TAB:
+				if lock_camera and not territory:
+					return_to_lord()
+				else:
+					command("view")
 			KEY_1,KEY_2,KEY_3:
 				var id: String = world.buildings.keys()[code-KEY_1]
 				if not world.placed.has(id) or (id=="portal" and world.residents.is_empty()):
@@ -399,10 +420,7 @@ func population_command(id: String):
 			choose([selected])
 		"prev","next": scroll_people(-1 if id=="prev" else 1)
 		"fold": folded = not folded
-		"filter":
-			var options := [""]+world.professions.keys()
-			profession = options[(options.find(profession)+1)%options.size()]
-			roster_start = 0
+		"filter": open_professions()
 	buttons.clear()
 
 func object_command(id: String):
@@ -414,6 +432,10 @@ func object_command(id: String):
 	cancel()
 	timeout = 0
 	territory = false
+	if id=="miners":
+		open_estate("mine")
+		mine_cell = menu_target
+		return
 	if id=="personal":
 		var error := world.start_work(object_action(),menu_target)
 		if error!="":
@@ -452,6 +474,11 @@ func cancel():
 	timeout = 0
 
 func command(id: String):
+	if professions_open:
+		if id.begins_with("job:") or id.begins_with("team:"):
+			apply_profession(id.get_slice(":",1),id.begins_with("team:"))
+		close_professions()
+		return
 	if id=="estate":
 		open_estate()
 		return
@@ -489,7 +516,7 @@ func command(id: String):
 		world.lord.prepare(world.lord.talent)
 		return
 	timeout = 0
-	if inspecting() or id in ["fold","filter","prev","next"] or id.begins_with("pick_") or id.begins_with("group_"):
+	if inspecting() or id in ["lord","fold","filter","prev","next"] or id.begins_with("pick_") or id.begins_with("group_"):
 		population_command(id)
 		return
 	if id=="portal" and world.placed.has(id):
@@ -513,6 +540,7 @@ func command(id: String):
 				say("Сначала установите дом лорда")
 				return
 			cancel()
+			lock_camera = false
 			territory = not territory
 			if territory:
 				zoom = 0
@@ -525,6 +553,8 @@ func select_or_walk():
 	if build=="" and not world.scout.known.has(cell):
 		say("Неизведанная земля  ·  подойдите ближе")
 		return
+	if build=="":
+		cell = rock_at(cell)
 	if build=="" and (world.wood.trees.has(cell) or world.food.ripe.has(cell)):
 		cancel()
 		menu_target = cell
@@ -538,6 +568,12 @@ func select_cell(cell: Vector2i):
 	world.end_work()
 	auto_goal = ""
 	timeout = 0
+	if build=="" and not world.summoned and estate.s.deposits.has(cell):
+		cancel()
+		menu_target = cell
+		object_open = true
+		buttons.clear()
+		return
 	if build=="" and world.summoned:
 		for anchor in estate.s.sites:
 			if estate.area(estate.s.sites[anchor].id,anchor).has_point(cell):
@@ -622,3 +658,61 @@ func developer_action(code: int):
 			if world.free_cell(cursor_cell()):
 				world.lord.cell = cursor_cell()
 				world.scout.reveal(world,world.lord)
+
+func open_professions():
+	dragging = false
+	boxing = false
+	professions_open = true
+	buttons.clear()
+
+func close_professions():
+	professions_open = false
+	buttons.clear()
+
+func profession_pool() -> Array:
+	if estate_page in ["people","army"]:
+		return world.residents.filter(func(p): return p.military()==(estate_page=="army"))
+	return world.residents
+
+func apply_profession(job: String, select_group: bool):
+	var pool := profession_pool()
+	var people := pool.filter(func(p): return job=="" or p.profession.id==job)
+	if estate_page!="":
+		estate_profession = job
+		list_start = 0
+		if select_group:
+			picked = people.map(func(p): return p.uid)
+	else:
+		profession = job
+		roster_start = 0
+		if select_group:
+			choose(people)
+
+func _draw():
+	super()
+	if not professions_open:
+		return
+	buttons.clear()
+	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("031224a0"))
+	var pool := profession_pool()
+	var counts := {"":pool.size()}
+	for p in pool:
+		var job: String = p.profession.id
+		counts[job] = counts.get(job,0)+1
+	var jobs := counts.keys()
+	jobs.erase("")
+	jobs.sort_custom(func(a,b): return world.professions[a].title<world.professions[b].title)
+	jobs.push_front("")
+	var rows := ceili(jobs.size()/2.0)
+	var top := 405-(rows*51+130)/2.0
+	panel(Rect2(255,top,930,rows*51+130))
+	label(Vector2(289,top+44),"Отбор по профессии",25,GOLD)
+	button("close_jobs",Rect2(1027,top+16,126,37),"Закрыть")
+	label(Vector2(289,top+80),"Название фильтрует список. «Выбрать» отмечает всю группу и снимает прежние отметки.",16,ICE)
+	var current := profession if estate_page=="" else estate_profession
+	for i in jobs.size():
+		var job: String = jobs[i]
+		var pos := Vector2(288+441*(0 if i<rows else 1),top+98+51*(i%rows))
+		var title: String = "Все профессии" if job=="" else world.professions[job].title
+		button("job:"+job,Rect2(pos,Vector2(292,43)),title+"   ·   "+str(counts[job]),current==job)
+		button("team:"+job,Rect2(pos+Vector2(300,0),Vector2(124,43)),"Выбрать",false,counts[job]>0)

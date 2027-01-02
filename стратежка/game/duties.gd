@@ -175,7 +175,6 @@ static func construct(w,p) -> bool:
 	return false
 
 static func mine(w,p) -> bool:
-	var e = w.estate
 	var zone: Dictionary = p.zone
 	var porter: bool = p.uid in zone.porters
 	var staffed: bool = not porter and w.residents.any(func(other): return is_same(other.zone,zone) and other.uid in zone.porters and not other.blocked)
@@ -218,9 +217,11 @@ static func mine(w,p) -> bool:
 		var pile: Array = w.inventory.ground[cell]
 		for item in pile.duplicate():
 			if item.id in ["stone","ore"]:
-				pile.erase(item)
-				p.life.load += 1
-				p.life.ore += int(item.id=="ore")
+				var n := mini(limit-p.life.load,item.amount)
+				w.inventory.remove_from(pile,item,n)
+				p.life.load += n
+				if item.id=="ore":
+					p.life.ore += n
 				if p.life.load>=limit:
 					break
 		if pile.is_empty():
@@ -229,34 +230,39 @@ static func mine(w,p) -> bool:
 	p.target = cell
 	if not pay(p,w.rules.mining_ap,w.rules.mining_energy):
 		return false
+	var batch := maxi(1,roundi(w.rules.mining_batch*p.performance()*(w.rules.miner_bonus if p.profession.id=="miner" else 1)))
+	if zone.condition=="mine":
+		batch = mini(batch,zone.limit-zone.progress)
+	var amount := extract_rock(w,cell,batch)
+	p.practice()
+	w.logistics.record(zone,"mine",amount)
+	w.logistics.check_end(w,zone)
+	return true
+
+static func extract_rock(w,cell: Vector2i,batch: int) -> int:
+	var e = w.estate
 	var deposit: Dictionary = e.s.deposits[cell]
 	if deposit.new:
 		deposit.new = false
 		if w.battle.rolls.randi_range(1,100)<=e.book_chance(w):
-			w.inventory.house.append(w.inventory.create("builder_book"))
+			w.inventory.put(w.inventory.house,w.inventory.create("builder_book"))
 			w.food.log_event(w,"На залежи найдена книга строителя  ·  в доме","Добыча")
-	var amount := maxi(1,roundi(w.rules.mining_batch*p.performance()*(w.rules.miner_bonus if p.profession.id=="miner" else 1)))
-	if zone.condition=="mine":
-		amount = mini(amount,zone.limit-zone.progress)
-	amount = mini(amount,deposit.stone)
+	var amount := mini(batch,deposit.stone)
 	deposit.stone -= amount
 	var left := mini(deposit.ore,floori(float(deposit.stone)*w.rules.deposit_ore/w.rules.deposit_stone))
 	if not w.inventory.ground.has(cell):
 		w.inventory.ground[cell] = []
-	for i in deposit.ore-left:
-		w.inventory.ground[cell].append(w.inventory.create("ore"))
-	for i in amount:
-		w.inventory.ground[cell].append(w.inventory.create("stone"))
+	var pile: Array = w.inventory.ground[cell]
+	w.inventory.put(pile,w.inventory.create("stone",amount))
+	if deposit.ore>left:
+		w.inventory.put(pile,w.inventory.create("ore",deposit.ore-left))
 	deposit.ore = left
-	p.practice()
-	w.logistics.record(zone,"mine",amount)
-	w.logistics.check_end(w,zone)
 	if deposit.stone==0:
 		w.objects.erase(cell)
 		e.s.deposits.erase(cell)
 		w.paths.set_point_solid(cell,false)
 		w.wood.revision += 1
-	return true
+	return amount
 
 static func tick(w):
 	var r = w.rules

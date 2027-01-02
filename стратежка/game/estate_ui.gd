@@ -4,6 +4,7 @@ const PAGES := {"overview":"Владение","people":"Жители","mine":"Д
 const PER_LIST := 7
 var estate = world.estate
 var estate_page := ""
+var estate_profession := ""
 var estate_note := ""
 var estate_hover := ""
 var plan_id := ""
@@ -23,6 +24,7 @@ func open_estate(tab := "overview"):
 		return
 	picked = members.map(func(p): return p.uid)
 	estate_page = tab
+	estate_profession = ""
 	estate_note = ""
 	list_start = 0
 	buttons.clear()
@@ -92,8 +94,7 @@ func page_by(d: int):
 
 func list_entries() -> Array:
 	match estate_page:
-		"people": return world.residents.filter(func(p): return not p.military())
-		"army": return estate.troops(world)
+		"people","army": return world.residents.filter(func(p): return p.military()==(estate_page=="army") and (estate_profession=="" or p.profession.id==estate_profession))
 		"mine": return estate.s.deposits.keys().filter(func(c): return world.scout.known.has(c))
 		"works": return estate.s.sites.keys()
 	return []
@@ -102,7 +103,11 @@ func estate_action(id: String):
 	estate_note = ""
 	buttons.clear()
 	var error := ""
+	if id=="jobs":
+		call("open_professions")
+		return
 	if id in PAGES:
+		estate_profession = ""
 		estate_page = id
 		list_start = 0
 		return
@@ -186,7 +191,7 @@ func estate_action(id: String):
 			plan_cells.pop_back()
 			return
 		"all_army":
-			picked = estate.troops(world).map(func(p): return p.uid)
+			picked = list_entries().map(func(p): return p.uid)
 			return
 		"on_map":
 			var chosen := team(estate_page=="army")
@@ -368,7 +373,7 @@ func roster_page():
 	var army := estate_page=="army"
 	var entries := list_entries()
 	list_start = mini(list_start,maxi(0,entries.size()-1))
-	label(Vector2(118,237),"Имя и профессия",17,GOLD)
+	button("jobs",Rect2(110,208,353,38),("Все профессии" if estate_profession=="" else world.professions[estate_profession].title)+"   ·   %d   ▾" % entries.size(),estate_profession!="")
 	label(Vector2(493,237),"Занятие",17,GOLD)
 	label(Vector2(690,237),"Жильё   ·   Быт   ·   Лояльность",16,GOLD)
 	for i in mini(PER_LIST,entries.size()-list_start):
@@ -431,7 +436,7 @@ func mine_page():
 	label(Vector2(846,354),"Книга строителя может выпасть один раз",17)
 	label(Vector2(846,380),"при первой добыче на каждой залежи.",17)
 	label(Vector2(846,417),"Найденная книга поступит в дом лорда.",17,MUTED)
-	label(Vector2(846,454),"Добычу работники переносят сами.",17,MUTED)
+	label(Vector2(846,454),"ПКМ по валуну на карте — добыть лично.",17,MUTED)
 	button("people",Rect2(844,493,455,53),"Выбрать работников")
 	button("mine_now",Rect2(844,560,455,55),"Настроить зону добычи",true,mine_cell in cells and not team().is_empty())
 
@@ -491,6 +496,8 @@ func works_page():
 							var actions := floori(float(worker.budget())/world.rules.building_ap)
 							capacity += actions*maxi(1,roundi(world.rules.building_points*worker.performance()))
 					estate_hover = "Около %d ходов всеми строителями без пути и отдыха" % ceili(estate.projects[id].work/capacity) if capacity>0 else "Сначала обучите строителя по книге"
+					if id=="quarry":
+						estate_hover += "   ·   +%d камня в хранилище за смену (%d мин)" % [world.rules.quarry_stone,world.rules.realm_shift]
 
 func plan_ui():
 	panel(Rect2(100,10,1240,61))

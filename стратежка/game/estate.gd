@@ -99,14 +99,14 @@ func supply_count(w, id: String) -> int:
 func consume_house_water(w) -> bool:
 	for item in w.inventory.house:
 		if item.id=="water":
-			w.inventory.house.erase(item)
+			w.inventory.remove_from(w.inventory.house,item,1)
 			return true
 	return false
 
 func consume(w, id: String) -> bool:
 	for item in w.inventory.house:
 		if item.id==id:
-			w.inventory.house.erase(item)
+			w.inventory.remove_from(w.inventory.house,item,1)
 			return true
 	if w.inventory.count(id)>0:
 		w.inventory.consume(id)
@@ -210,7 +210,7 @@ func upgrade(w) -> String:
 		w.lord.stats[i] += w.rules.iron_stat
 	w.lord.max_hp += w.rules.iron_stat*w.rules.hp_per_body
 	w.lord.max_energy += w.rules.iron_stat*(w.rules.energy_endurance+w.rules.energy_body)
-	w.inventory.house.append(w.inventory.create("wall_plan"))
+	w.inventory.put(w.inventory.house,w.inventory.create("wall_plan"))
 	w.food.log_event(w,"Железный ранг  ·  чертёж частокола в доме лорда","Поселение")
 	return ""
 

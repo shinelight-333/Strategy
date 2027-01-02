@@ -53,6 +53,9 @@ func orders():
 	if not e.has_builder(w) and e.supply_count(w,"builder_book"):
 		e.train(w,p,"builder")
 	if e.has_builder(w):
+		var quarries: int = e.s.sites.values().filter(func(site): return site.id=="quarry").size()
+		if quarries<2:
+			place("quarry",Vector2i(7,-6) if quarries==0 else Vector2i(-8,-5))
 		if stage==0 and place("store",Vector2i(3,3)):
 			stage = 1
 		if stage==1 and place("well",Vector2i(-3,-4)):

@@ -95,7 +95,7 @@ func roster():
 	if folded:
 		return
 	var title: String = "Все профессии" if profession=="" else world.professions[profession].title
-	button("filter",Rect2(379,y,224,26),title+"    ›",profession!="")
+	button("filter",Rect2(379,y,224,26),title+"    ▾",profession!="")
 	button("zones",Rect2(614,y,116,26),"Зоны  Z")
 	button("show_zones",Rect2(737,y,78,26),"Все  U",show_zones)
 	for slot in 10:

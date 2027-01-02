@@ -5,6 +5,8 @@ var fight = world.battle
 var threat_banner := 0.0
 
 func danger_alert():
+	if not selected and not territory:
+		lock_camera = false
 	route.clear()
 	auto_goal = ""
 	object_selected = false
@@ -24,13 +26,18 @@ func near_body() -> bool:
 
 func encounter_at(pos: Vector2) -> Dictionary:
 	var cell := cursor_cell()
+	var target = null
+	var distance := INF
 	for p in fight.visible:
-		if cell==p.cell:
-			return {"id":"shoot" if fight.weapon(world).id=="bow" else "attack","cell":cell}
-	for p in fight.visible:
-		var d: Vector2 = on_map(pos)-field.encounter_position(p.cell)
-		if absf(d.x)<34 and d.y<7 and d.y> -54:
-			return {"id":"shoot" if fight.weapon(world).id=="bow" else "attack","cell":p.cell}
+		var d: Vector2 = on_map(pos)-field.enemy_position(p)
+		var score := (d+Vector2(0,23)).length_squared()
+		if absf(d.x)<34 and d.y<7 and d.y> -54 and score<distance:
+			target = p
+			distance = score
+		elif not target and cell==p.cell:
+			target = p
+	if target:
+		return {"id":"shoot" if fight.weapon(world).id=="bow" else "attack","cell":target.cell}
 	for body in fight.bodies:
 		var offset: Vector2 = on_map(pos)-field.encounter_position(body.cell)
 		if cell==body.cell or (absf(offset.x)<41 and offset.y<9 and offset.y> -34):
@@ -41,6 +48,7 @@ func fight_command(id: String, destination := Vector2i.MAX):
 	call("cancel")
 	buttons.clear()
 	territory = false
+	lock_camera = false
 	threat_banner = 0
 	if id=="sleep":
 		if world.supplies.urgent()!="":

@@ -144,7 +144,8 @@ home_beds,4
 warehouse_logs,480
 warehouse_food,120
 iron_store_bonus,50
-deposit_stone,100
+deposit_stone,5
+quarry_stone,40
 deposit_ore,10
 mining_ap,25
 mining_energy,4

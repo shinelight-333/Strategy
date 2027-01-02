@@ -62,14 +62,64 @@ func capacity(w) -> int:
 func free_space(w) -> int:
 	return capacity(w)-used()
 
-func add(item: Dictionary) -> Dictionary:
-	if item.id in GOODS:
-		for stack in items:
-			if stack.id==item.id:
+func stackable(id: String) -> bool:
+	return catalog[id].group in ["resource","material","trophy","drink","book","plan"]
+
+func compatible(a: Dictionary, b: Dictionary) -> bool:
+	if a.id!=b.id or not stackable(a.id) or a.size()!=b.size():
+		return false
+	for key in a:
+		if key not in ["amount","uid"] and (not b.has(key) or a[key]!=b[key]):
+			return false
+	return true
+
+func put(storage: Array, item: Dictionary) -> Dictionary:
+	if stackable(item.id):
+		for stack in storage:
+			if compatible(stack,item):
 				stack.amount += item.amount
 				return stack
-	items.append(item)
+	storage.append(item)
 	return item
+
+func add(item: Dictionary) -> Dictionary:
+	return put(items,item)
+
+# При переносе части стопки у остатка остаётся исходный номер.
+func portion(item: Dictionary, n: int) -> Dictionary:
+	var part := item.duplicate(true)
+	if n<item.amount:
+		serial += 1
+		part.uid = serial
+	part.amount = n
+	return part
+
+func withdraw_part(storage: Array, item: Dictionary, n: int) -> Dictionary:
+	if n==item.amount:
+		storage.erase(item)
+		return item
+	var part := portion(item,n)
+	item.amount -= n
+	return part
+
+func remove_from(storage: Array, item: Dictionary, n: int):
+	item.amount -= n
+	if item.amount==0:
+		storage.erase(item)
+
+func compact_legacy():
+	for storage in [items,house]:
+		var old: Array = storage.duplicate()
+		storage.clear()
+		for item in old:
+			var kept := put(storage,item)
+			if kept.uid!=item.uid and is_same(storage,items):
+				redirect(item.uid,kept.uid)
+
+func redirect(old: int, uid: int):
+	for i in hotbar.size():
+		if hotbar[i]==old:
+			hotbar[i] = 0 if uid in hotbar else uid
 
 func take(item: Dictionary, amount: int):
 	item.amount -= amount
@@ -89,23 +139,21 @@ func consume(id: String):
 
 func split(uid: int, amount: int) -> Dictionary:
 	var item := find(uid)
-	if item.is_empty() or item.id not in GOODS or amount<=0 or amount>=item.amount:
+	if item.is_empty() or not stackable(item.id) or amount<=0 or amount>=item.amount:
 		return {}
+	var part := portion(item,amount)
 	item.amount -= amount
-	var part := create(item.id,amount)
 	items.append(part)
 	return part
 
 func merge(uid: int):
 	var item := find(uid)
-	if item.is_empty() or item.id not in GOODS:
+	if item.is_empty() or not stackable(item.id):
 		return
 	for other in items.duplicate():
-		if other.id==item.id and other.uid!=uid:
+		if other.uid!=uid and compatible(item,other):
 			item.amount += other.amount
-			for i in hotbar.size():
-				if hotbar[i]==other.uid:
-					hotbar[i] = uid
+			redirect(other.uid,uid)
 			items.erase(other)
 
 func equipped(slot: String) -> Dictionary:
@@ -266,8 +314,7 @@ func collect(w, choice := {}, amount := 1) -> String:
 			var pile: Array = ground[cell]
 			for item in pile:
 				if item.uid==entry.uid:
-					pile.erase(item)
-					add(item)
+					add(withdraw_part(pile,item,n))
 					break
 			if pile.is_empty():
 				ground.erase(cell)
@@ -325,7 +372,7 @@ func drop(w, cell: Vector2i, basket: Dictionary) -> String:
 		else:
 			if not ground.has(cell):
 				ground[cell] = []
-			ground[cell].append(item.duplicate())
+			put(ground[cell],portion(item,n))
 		total += n
 		take(item,n)
 	return finish(w,w.rules.unload_ap,"Выгружено  ·  %d" % total)
@@ -360,7 +407,7 @@ func exchange_limit(w, item: Dictionary, withdraw: bool) -> int:
 		return mini(item.amount,w.rules.house_capacity-w.food.stock)
 	if item.id=="logs":
 		return mini(item.amount,w.rules.wood_capacity-w.wood.stock)
-	return 1
+	return find(item.uid).amount
 
 func exchange(w, item: Dictionary, amount: int, withdraw: bool) -> String:
 	if not linked(w):
@@ -384,8 +431,7 @@ func exchange(w, item: Dictionary, amount: int, withdraw: bool) -> String:
 	if w.estate.s.stock.has(id) and (not withdraw or item.uid==0):
 		w.estate.s.stock[id] += -n if withdraw else n
 		if withdraw:
-			for i in n:
-				add(create(id))
+			add(create(id,n))
 		else:
 			take(item,n)
 	elif id in GOODS:
@@ -400,11 +446,10 @@ func exchange(w, item: Dictionary, amount: int, withdraw: bool) -> String:
 	else:
 		var storage: Array = w.wood.rack if id=="axe" and item.durability>0 else house
 		if withdraw:
-			storage.erase(item)
-			add(item)
+			add(withdraw_part(storage,item,n))
 		else:
-			storage.append(item.duplicate())
-			take(item,1)
+			put(storage,portion(item,n))
+			take(item,n)
 	return finish(w,w.rules.exchange_ap,"%s  ·  %s ×%d" % ["Из дома" if withdraw else "В дом",catalog[id].title,n])
 
 func give_error(w, item: Dictionary, amount: int, p) -> String:

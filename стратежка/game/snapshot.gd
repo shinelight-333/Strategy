@@ -51,6 +51,7 @@ static func index_zone(pool: Array, zone: Dictionary) -> int:
 static func capture(g) -> Dictionary:
 	var w = g.world
 	var data := {"estate":w.estate.s,"zones":[],"saved":{},"people":[],"random":w.battle.rolls.state}
+	data.stacks = true
 	data.realms = w.realms.s
 	data.inherited = w.lord.inherited
 	data.guards = []
@@ -96,6 +97,8 @@ static func restore(g, data: Dictionary) -> bool:
 	for key in FIELDS:
 		if not apply_fields(objects[key],FIELDS[key],data.get(key)):
 			return false
+	if not data.get("stacks",false):
+		w.inventory.compact_legacy()
 	if data.has("front"):
 		if not data.front is Dictionary or not data.front.has_all(w.front.s.keys()) or not data.get("army") is Dictionary or not data.army.has_all(w.army.s.keys()) or not data.get("enemies") is Array or not data.get("rng") is int or not data.get("effects") is Array or data.effects.size()!=2:
 			return false
@@ -190,6 +193,12 @@ static func restore(g, data: Dictionary) -> bool:
 			w.paths.set_point_solid(guard.cell)
 	elif w.front.s.key!="":
 		w.realms.generate(w)
+	# Сохраняем руду и отметку о книге, ограничиваем лишь оставшийся камень.
+	for rock in w.estate.s.deposits.values():
+		rock.stone = mini(rock.stone,w.rules.deposit_stone)
+	for item in w.inventory.items+w.inventory.house:
+		if item.has("deposit"):
+			item.deposit.stone = mini(item.deposit.stone,w.rules.deposit_stone)
 	w.estate.refresh_paths(w)
 	if not data.has("front"):
 		w.front.generate(w,"legacy-"+str(w.turn))

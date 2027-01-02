@@ -430,7 +430,7 @@ func carry(w,p) -> bool:
 			restore(w,row.uid)
 	p.unit.carrier = 0
 	for item in p.unit.loot:
-		w.inventory.house.append(item)
+		w.inventory.put(w.inventory.house,item)
 	p.unit.loot.clear()
 	p.set_order("guard",p.cell,p.cell,false)
 	return true
@@ -665,7 +665,7 @@ func open_chest(w) -> String:
 				continue
 			var grade: int = w.ranks.keys().find(item.rank)+1
 			if is_same(items,w.inventory.house):
-				items.erase(item)
+				w.inventory.remove_from(items,item,1)
 			else:
 				w.inventory.take(item,1)
 			var coins: int = grade*w.front.rng.randi_range(12,24)
