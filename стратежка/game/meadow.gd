@@ -4,6 +4,8 @@ const Forest = preload("res://game/forest.gd")
 const Field = preload("res://game/field.gd")
 const KEYS := {KEY_W:Vector2i.UP, KEY_A:Vector2i.LEFT, KEY_S:Vector2i.DOWN, KEY_D:Vector2i.RIGHT}
 var cooldown := 0.0
+var follow_lord := false
+var hud_stamp := []
 var debug_index := 0
 var professions_open := false
 
@@ -39,7 +41,9 @@ func _process(delta: float):
 	if object_selected and object_action()=="":
 		object_selected = false
 	timeout = maxf(0,timeout-delta)
-	cooldown -= delta
+	var continuing: bool = field.step_duration>0 and not field.stopping
+	cooldown = maxf(0.0,cooldown)-delta
+	field.animate_lord(delta,cooldown)
 	if not inspecting() and cooldown<=0 and not world.work.is_empty():
 		var message := world.work_step()
 		if message!="":
@@ -47,20 +51,25 @@ func _process(delta: float):
 		cooldown = 0.34
 	if not inspecting() and not boxing and not route.is_empty() and cooldown <= 0:
 		var goal: Vector2i = route.back()
-		route = world.route(goal)
+		if not world.free_cell(route.front()) or not world.free_cell(goal) or world.lord.cell.distance_squared_to(route.front())!=1:
+			route = world.route(goal)
 		if route.is_empty():
 			say("Маршрут перекрыт")
 		else:
 			var next: Vector2i = route.pop_front()
-			walk(next)
+			var remainder := -cooldown if continuing else 0.0
+			walk(next,continuing)
+			# Переносим долю кадра, не исполняя несколько действий за раз.
+			if field.step_duration>0:
+				remainder = minf(remainder,cooldown)
+				cooldown -= remainder
+				field.animate_lord(remainder,cooldown)
 			if not fight.seen and not world.free_cell(next) and threat_banner<=0:
 				route = world.route(goal)
 	if auto_goal!="" and route.is_empty() and not inspecting():
 		finish_approach()
-	var speed := 1.0-exp(-delta*19)
 	field.clock += delta
 	field.animate_steps(delta)
-	field.hero_pos = field.hero_pos.lerp(iso(world.lord.cell),speed)
 	if arrival >= 0:
 		arrival += delta
 		if arrival_progress(world.newcomers.size()-1) == 1:
@@ -69,7 +78,13 @@ func _process(delta: float):
 	if selected and (not lock_camera or details):
 		focus = field.person_position(selected)
 	elif not selected and not territory and not lock_camera:
-		focus = field.hero_pos
+		if follow_lord:
+			focus = focus.lerp(field.hero_pos,1.0-exp(-delta*1000.0/world.rules.camera_follow_ms))
+			if focus.distance_squared_to(field.hero_pos)<0.0025:
+				focus = field.hero_pos
+		else:
+			focus = field.hero_pos
+	follow_lord = not selected and not territory and not lock_camera and not zone_open and overlay!="yard" and arrival<0 and not results and not details
 	field.scale = Vector2.ONE*ZOOMS[zoom]
 	var center := CENTER
 	if zone_open:
@@ -97,7 +112,19 @@ func _process(delta: float):
 	refresh_preview()
 	update_maps()
 	field.queue_redraw()
-	queue_redraw()
+	refresh_hud()
+
+func refresh_hud():
+	# Ввод и действия меняют панели. Между шагами меняются только подсказки.
+	var stamp := [pointer,global_transform,world.turn,world.lord.cell,world.lord.ap,
+		route.size(),notice,timeout>0,threat_banner>0,arrival>=0,until_dawn,lock_camera,world.lord.hp,
+		selected,desk,build,zoom,modal,results,object_open,object_selected,buttons.is_empty()]
+	if over_field():
+		stamp.append(cursor_cell())
+		stamp.append(resource_at())
+	if hud_stamp!=stamp or dev or inspecting() or boxing or dragging or fight.seen or fight.body_until>0:
+		hud_stamp = stamp
+		queue_redraw()
 
 func frame_group(with_portal: bool):
 	var bounds := Rect2(iso(world.lord.cell)-Vector2(0,146),Vector2(0,155))
@@ -109,19 +136,23 @@ func frame_group(with_portal: bool):
 	var height := 510.0 if with_portal else 215.0
 	field.scale = Vector2.ONE*minf(height/bounds.size.y,1.0)
 
-func walk(to: Vector2i):
+func walk(to: Vector2i, continuing := false):
 	var error := world.step(to,running)
+	cooldown = (world.rules.run_step_ms if running else world.rules.walk_step_ms)/1000.0
 	if error != "":
 		route.clear()
 		say(error)
 	else:
 		lock_camera = false
-	cooldown = 0.095 if running else 0.16
+		field.start_stride(cooldown,not continuing,route.is_empty())
 
 func inspecting() -> bool:
 	return professions_open or estate_page!="" or plan_id!="" or arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!="" or shop_open
 
 func _input(event):
+	if not event is InputEventMouseMotion:
+		hud_stamp.clear()
+		small_map.invalidate()
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE and not event.pressed:
 		dragging = false
 	if world.lord.hp<=0:

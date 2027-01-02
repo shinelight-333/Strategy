@@ -2,6 +2,23 @@ extends Node2D
 
 var panel_transform := Transform2D.IDENTITY
 
+# Общая маска для листвы, ягод, тумана и отметок пути на всех масштабах.
+static var disc: ImageTexture
+
+static func make_disc() -> ImageTexture:
+	var mask := Image.create_empty(128,128,false,Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var radius := Vector2(x-63.5,y-63.5).length()
+			mask.set_pixel(x,y,Color(1,1,1,clampf(63.5-radius,0,1)))
+	mask.generate_mipmaps()
+	return ImageTexture.create_from_image(mask)
+
+func spot(canvas: Node2D, p: Vector2, radius: Vector2, tint: Color):
+	if disc==null:
+		disc = make_disc()
+	canvas.draw_texture_rect(disc,Rect2(p-radius,radius*2),false,tint)
+
 const TILE := Vector2(24, 12)
 const GOLD := Color("ffda80")
 const ICE := Color("70f7ff")

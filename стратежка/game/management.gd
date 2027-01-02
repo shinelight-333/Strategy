@@ -3,6 +3,7 @@ extends "res://game/inventory_ui.gd"
 const Atlas = preload("res://game/atlas.gd")
 var map_paths := {}
 var map_stamp := []
+var worker_stamp := []
 var pending_ui := {}
 var scale_page := false
 var scroll := {"top":0,"marks":0}
@@ -21,18 +22,28 @@ func update_maps():
 	if not small_map.area.visible or not ui.routes:
 		return
 	# Маршрут работника меняется при смене цели, загрузке и перемещении.
-	var stamp := [world.turn,world.lord.ap,world.lord.cell,world.wood.revision,world.placed.size(),route.duplicate(),world.food.history.front() if not world.food.history.is_empty() else null]
+	var workers := [world.turn,world.wood.revision,world.scout.revision,world.placed.size(),
+		world.food.history.front() if not world.food.history.is_empty() else null]
 	for p in world.residents:
-		stamp.append([p.cell,p.order,p.target,p.destination,p.cargo,p.delivering,p.fetching,p.zone.get("id",0)])
+		workers.append([p.uid,p.cell,p.order,p.target,p.destination,p.cargo,p.delivering,p.fetching,p.zone.get("id",0)])
+	var stamp := [world.lord.ap,world.lord.cell,route.duplicate(),workers]
 	if stamp==map_stamp:
 		return
+	var reuse := not map_stamp.is_empty() and workers==worker_stamp
+	worker_stamp = workers
 	map_stamp = stamp
-	map_paths.clear()
+	small_map.queue_redraw()
+	var previous := map_paths
+	map_paths = {}
 	if not route.is_empty():
 		map_paths[world.lord] = route.duplicate()
 	for p in world.residents:
 		var slot := {}
 		if world.food.working(p):
+			# Только линия на карте. ИИ по-прежнему проверяет свой путь при действии.
+			if reuse and previous.has(p) and world.lord.cell not in previous[p]:
+				map_paths[p] = previous[p]
+				continue
 			slot = world.food.path_for(world,p)
 		elif p.order in world.March.TRAVEL:
 			slot = world.March.path_for(world,p)

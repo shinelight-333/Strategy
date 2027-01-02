@@ -3,7 +3,7 @@ extends RefCounted
 # Память об открытой земле и текущий обзор существ независимы.
 var known := {}
 var revision := 0
-var mist: Array[Rect2i] = []
+var mist := {}
 
 func setup(w):
 	var start: Rect2i = w.plot.grow(w.rules.initial_survey)
@@ -15,15 +15,18 @@ func setup(w):
 func reveal(w, actor):
 	var radius: int = w.cycle.visibility(w,actor)
 	w.realms.explore(w,actor,radius)
-	var count := known.size()
+	var changed := {}
 	for y in range(-radius,radius+1):
 		var span := floori(sqrt(radius*radius-y*y))
 		for x in range(-span,span+1):
 			var cell: Vector2i = actor.cell+Vector2i(x,y)
-			if w.MAP.has_point(cell):
+			if w.MAP.has_point(cell) and not known.has(cell):
 				known[cell] = true
-	if known.size()!=count:
-		rebuild(w.MAP)
+				changed[cell.y] = true
+	if not changed.is_empty():
+		revision += 1
+		for y in changed:
+			rebuild_row(w.MAP,y)
 	w.battle.observe(w)
 
 func sees(w, cell: Vector2i) -> bool:
@@ -41,15 +44,24 @@ func rebuild(bounds: Rect2i):
 	revision += 1
 	mist.clear()
 	for y in range(bounds.position.y,bounds.end.y):
-		var start := bounds.position.x
-		for x in range(start,bounds.end.x+1):
-			if x==bounds.end.x or known.has(Vector2i(x,y)):
-				if x>start:
-					mist.append(Rect2i(start,y,x-start,1))
-				start = x+1
+		rebuild_row(bounds,y)
+
+func rebuild_row(bounds: Rect2i, y: int):
+	var strips: Array[Rect2i] = []
+	var start := bounds.position.x
+	for x in range(start,bounds.end.x+1):
+		if x==bounds.end.x or known.has(Vector2i(x,y)):
+			if x>start:
+				strips.append(Rect2i(start,y,x-start,1))
+			start = x+1
+	mist[y] = strips
 
 func paint(canvas, center: Vector2, factor: float):
-	for strip in mist:
+	for y in mist:
+		paint_row(canvas,center,factor,y)
+
+func paint_row(canvas, center: Vector2, factor: float, y: int):
+	for strip in mist[y]:
 		var points := PackedVector2Array()
 		var a := Vector2(strip.position)-Vector2(0.5,0.5)
 		var b := a+Vector2(strip.size)

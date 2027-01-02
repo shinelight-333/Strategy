@@ -3,9 +3,47 @@ extends "res://game/painting.gd"
 var game
 var world
 var hero_pos := Vector2.ZERO
+var step_start := Vector2.ZERO
+var step_end := Vector2.ZERO
+var step_duration := 0.0
+var starting := false
+var stopping := false
+var stride := 0.0
 var clock := 0.0
 var trails := {}
 var positions := {}
+
+# Мир уже принял один шаг. Промежуточные кадры не двигают симуляцию.
+func start_stride(duration: float, first: bool, last: bool):
+	step_start = hero_pos
+	step_end = iso(world.lord.cell)
+	step_duration = duration
+	starting = first
+	stopping = last
+
+func animate_lord(delta: float, remaining: float):
+	var target := iso(world.lord.cell)
+	if step_duration<=0 or target!=step_end:
+		# Перекат и перенос лорда вне обычного маршрута.
+		step_duration = 0.0
+		stride = 0.0
+		hero_pos = hero_pos.lerp(target,1.0-exp(-delta*19))
+		if hero_pos.distance_squared_to(target)<0.001:
+			hero_pos = target
+		return
+	var t := clampf(1.0-remaining/step_duration,0.0,1.0)
+	# Нулевая скорость только на концах маршрута, единичная на стыках.
+	var distance := t
+	if starting:
+		distance -= t*(1-t)*(1-t)
+	if stopping:
+		distance += t*t*(1-t)
+	hero_pos = step_start.lerp(step_end,distance)
+	stride = sin(PI*distance)*world.rules.stride_height
+	if remaining<=0:
+		hero_pos = step_end
+		stride = 0.0
+		step_duration = 0.0
 
 func track_enemy(p, origin: Vector2i, destination: Vector2i):
 	# Не показываем путь, пройденный в тумане войны.
@@ -125,20 +163,20 @@ func draw_supplies():
 		if not Rect2(-90,-90,1620,1000).has_point(to_global(pos)):
 			continue
 		var amount: int = food.ripe[cell]
-		oval(pos+Vector2(3,3),Vector2(33,9),Color("0e304b66"))
+		spot(self,pos+Vector2(3,3),Vector2(33,9),Color("0e304b66"))
 		for i in range(-2,3):
 			var leaf := pos+Vector2(9*i,-18+absi(i)*5)
-			draw_circle(leaf,14,Color("105342"),true,-1,true)
-			draw_circle(leaf-Vector2(1,6),10,Color("218657"),true,-1,true)
-			draw_circle(leaf-Vector2(4,10),5,Color("4cb054"),true,-1,true)
+			spot(self,leaf,Vector2(14,14),Color("105342"))
+			spot(self,leaf-Vector2(1,6),Vector2(10,10),Color("218657"))
+			spot(self,leaf-Vector2(4,10),Vector2(5,5),Color("4cb054"))
 		if game.work_mode=="gather" and amount>0 and not game.zone_open:
 			diamond(pos,TILE*1.35,Color("85ffe832"),ICE,2)
 		if game.over_field() and not game.zone_open and not game.modal and hover==cell:
 			diamond(pos,TILE*1.42,Color("ffee7831"),GOLD,2)
 		for i in ceili(float(amount)*offsets.size()/world.rules.berry_max):
 			var dot: Vector2 = pos+offsets[i]
-			draw_circle(dot,5,Color("ef3432"),true,-1,true)
-			draw_circle(dot-Vector2(1,2),1.8,Color("ff9866"))
+			spot(self,dot,Vector2(5,5),Color("ef3432"))
+			spot(self,dot-Vector2(1,2),Vector2(1.8,1.8),Color("ff9866"))
 	for cell in food.ground:
 		if not world.scout.known.has(cell):
 			continue
@@ -274,7 +312,7 @@ func _draw():
 			diamond(iso(focus), TILE*float(world.footprint(build,focus).size.x),Color(col,0.35),col,3)
 			structure(build,iso(focus),Color(col,0.72))
 	for point in game.route:
-		oval(iso(point),Vector2(5,3),GOLD)
+		spot(self,iso(point),Vector2(5,3),GOLD)
 	if not game.route.is_empty():
 		diamond(iso(game.route.back()),TILE,Color.TRANSPARENT,GOLD,2)
 	draw_routes()
@@ -580,8 +618,7 @@ func draw_lord():
 	oval(hero_pos,Vector2(29,9),Color("16373499"))
 	oval(hero_pos,Vector2(28,8),Color("ffe590"))
 	oval(hero_pos,Vector2(25,6),Color("487561"))
-	var bob := absf(sin(clock*19))*4 if hero_pos.distance_to(iso(world.lord.cell)) > 1 else 0.0
-	sprite(LORD,hero_pos+Vector2(0,5-bob),65)
+	sprite(LORD,hero_pos+Vector2(0,5-stride),65)
 	if not world.work.is_empty() and world.work.action in ["chop","root"]:
 		var side := -1 if iso(world.work.cell).x<hero_pos.x else 1
 		axe_icon(hero_pos+Vector2(side*29,-48+sin(clock*18)*5),1.35)

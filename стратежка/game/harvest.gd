@@ -163,15 +163,19 @@ func mineral_cells(w) -> Array:
 func sources(action: String, zone: Dictionary, w) -> Array:
 	if action=="mine":
 		return mineral_cells(w).filter(func(c): return inside(w,zone,c))
-	var logs := action in wood.JOBS
-	var sources_map: Dictionary = (wood.ground if logs else ground).duplicate()
-	if action=="gather":
-		sources_map.merge(ripe)
-	elif action in ["chop","root"]:
-		sources_map.merge(wood.trees)
+	# Сохраняем порядок целей при равной оценке, не копируя весь лес для каждого жителя.
+	var piles: Dictionary = wood.ground if action in wood.JOBS else ground
 	var result := []
-	for cell in sources_map:
+	for cell in piles:
 		if inside(w,zone,cell) and available(action,cell)>0:
+			result.append(cell)
+	var sources_map: Dictionary = ripe if action=="gather" else wood.trees if action in ["chop","root"] else {}
+	var area: Rect2i = zone.get("bounds",Rect2i())
+	if not area.has_area():
+		var radius: int = zone.radius
+		area = Rect2i(zone.center-Vector2i.ONE*radius,Vector2i.ONE*(2*radius+1))
+	for cell in sources_map:
+		if area.has_point(cell) and not piles.has(cell) and inside(w,zone,cell) and available(action,cell)>0:
 			result.append(cell)
 	return result
 

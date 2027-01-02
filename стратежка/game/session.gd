@@ -192,15 +192,18 @@ func tick(delta: float):
 			retry = 30
 
 func _process(delta: float):
+	var had_toast := toast_time>0
 	toast_time = maxf(0,toast_time-delta)
 	var now := Time.get_ticks_msec()
 	tick((now-last_tick)/1000.0)
 	last_tick = now
 	if page=="":
 		position_ui(delta)
+		if had_toast and toast_time<=0:
+			queue_redraw()
 	else:
 		pointer = menu_transform().affine_inverse()*get_local_mouse_position()
-	queue_redraw()
+		queue_redraw()
 
 func request_exit():
 	if not game or game.modal or game.world.lord.hp<=0:

@@ -14,6 +14,10 @@ horn_range,50
 walk_ap,20
 run_ap,10
 run_energy,9
+walk_step_ms,160
+run_step_ms,95
+camera_follow_ms,48
+stride_height,3
 recovery_base,5
 recovery_endurance,0.5
 energy_endurance,10
