@@ -62,6 +62,7 @@ func run():
 	check(p.profession.id=="farmer" and w.estate.supply_count(w,"medic_book")==1,"Просмотр книги")
 	game.estate_action("retrain")
 	check(p.profession.id=="medic" and not w.estate.supply_count(w,"medic_book"),"Смена профессии из списка")
+	check(p.equipment.tool==w.wood.tools.hoe.title and p.held_tool(w.wood.tools)=="hoe","Лекарь сохраняет мотыгу фермера")
 	game.estate_action("close")
 	hp = w.lord.hp
 	w.finish_turn()
@@ -98,6 +99,13 @@ func run():
 	game.bag_command("sell_home")
 	check(w.wood.stock==3 and pack.count("logs")==8 and w.supplies.gold==gold+3*w.supplies.prices.logs.sell,"Продажа при полном инвентаре")
 	gold = w.supplies.gold
+	var repeated := InputEventMouseButton.new()
+	repeated.pressed = true
+	repeated.button_index = MOUSE_BUTTON_LEFT
+	repeated.double_click = true
+	repeated.position = Vector2(1050,580)
+	game.buttons.sell_home = Rect2(988,566,380,49)
+	check(game.bag_input(repeated) and w.wood.stock==3 and w.supplies.gold==gold and game.chosen.amount==3,"Двойной щелчок при частичной продаже")
 	w.supplies.sell_home(w,pack.row("logs",10),4)
 	check(w.wood.stock==3 and w.supplies.gold==gold,"Отказ при нехватке товара")
 	w.estate.s.stock.stone = 5
@@ -117,6 +125,13 @@ func run():
 	gold = w.supplies.gold
 	w.supplies.sell_home(w,broken,1)
 	check(w.supplies.gold==gold and broken in pack.house,"Сломанное не продаётся")
+	w.wood.axes = 2
+	game.select_item(w.wood.rack[0])
+	game.bag_command("sell_home")
+	game.sync_choice(game.bag_rows())
+	game.bag_command("sell_home")
+	check(game.chosen.is_empty() and w.wood.axes==1 and w.supplies.gold==gold+w.supplies.prices.axe.sell,"Следующий топор не продаётся без выбора")
+	gold = w.supplies.gold
 	w.lord.cell = Vector2i(16,0)
 	w.supplies.sell_home(w,flasks,1)
 	check(w.supplies.gold==gold and flasks.amount==2,"Нет доступа вне владения")

@@ -168,7 +168,7 @@ func dossier():
 		draw_rect(rect,Color("06182d"))
 		draw_rect(rect,FRAME,false,1)
 	oval(Vector2(686,434),Vector2(76,15),Color("214852"))
-	p.profession.art.figure(self,p.look,Vector2(680,436),258)
+	p.profession.art.figure(self,p.look,Vector2(680,436),258,p.held_tool(world.wood.tools))
 	if world.lord.has_gift("eye"):
 		label(Vector2(689,460),"Потенциал   %d%%" % roundi(p.potential*100),16,ICE,true)
 	label(Vector2(689,480),("Женщина" if p.female else "Мужчина")+" · "+p.age_text(),17,GOLD,true)

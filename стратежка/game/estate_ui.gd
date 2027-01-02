@@ -469,17 +469,18 @@ func training_panel():
 	var name_line := "Выбрано жителей   ·   %d" % people.size()
 	if student:
 		name_line = student.first_name+"   ·   "+student.profession.title
-	label(Vector2(979,274),name_line,16,ICE)
+	label(Vector2(979,274),name_line,fit_size(name_line,330,19),ICE)
 	for i in estate.TRAINING.size():
 		var id: String = estate.TRAINING[i]
 		var n: int = estate.supply_count(world,id+"_book")
 		var current: bool = student!=null and student.profession.id==id
 		var y: int = 288+i*42
 		button("train:"+id,Rect2(978,y,332,37),"",next_job==id,not current)
-		label(Vector2(992,y+25),world.professions[id].title,17,PALE if n and not current else MUTED)
-		label(Vector2(1252,y+25),"Сейчас" if current else "Книг  %d" % n,16,GOLD if current else ICE if n else MUTED,true)
+		label(Vector2(992,y+25),world.professions[id].title,19,PALE if n and not current else MUTED)
+		label(Vector2(1252,y+25),"Сейчас" if current else "Книг  %d" % n,18,GOLD if current else ICE if n else MUTED,true)
 	var reason: String = estate.training_error(world,student,next_job) if next_job!="" else "Выберите профессию" if student else "Отметьте одного жителя"
-	label(Vector2(1144,526),reason if reason!="" else "Прежняя профессия и опыт исчезнут",15,MUTED if reason!="" else RED,true)
+	var hint := reason if reason!="" else "Прежняя профессия и опыт исчезнут"
+	label(Vector2(1144,526),hint,fit_size(hint,348,18),PALE if reason!="" else RED,true)
 	button("retrain",Rect2(978,541,332,45),"Сменить   ·   1 книга",true,reason=="")
 	button("to_harvest",Rect2(978,601,161,39),"Добыча")
 	button("works",Rect2(1148,601,162,39),"К стройкам")

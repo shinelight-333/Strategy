@@ -72,25 +72,25 @@ func wait_panel():
 	panel(Rect2(405,150,630,510))
 	label(Vector2(443,203),"Отдых и ожидание",28,GOLD)
 	button("exit",Rect2(877,172,123,42),"Закрыть")
-	label(Vector2(445,242),"Здоровье   %d / %d    ·    За ход отдыха  +%d ОЗ" % [world.lord.hp,world.lord.max_hp,world.rules.rest_heal],18,ICE)
+	label(Vector2(445,242),"Здоровье   %d / %d    ·    За ход отдыха  +%d ОЗ" % [world.lord.hp,world.lord.max_hp,world.rules.rest_heal],20,ICE)
 	var end := wait_target()
 	var duration: int = end-world.cycle.minutes
-	label(Vector2(445,286),"Ходов",18)
+	label(Vector2(445,286),"Ходов",20)
 	button("less",Rect2(517,258,44,40),"−",false,wait_turns>1)
 	label(Vector2(610,286),str(wait_turns),21,GOLD,true)
 	button("more",Rect2(657,258,44,40),"+",false,wait_turns<world.turns_per_day())
-	label(Vector2(852,285),"%d ч %02d мин   ·   до %s" % [floori(duration/60.0),duration%60,world.cycle.stamp(end)],18,ICE,true)
+	label(Vector2(852,285),"%d ч %02d мин   ·   до %s" % [floori(duration/60.0),duration%60,world.cycle.stamp(end)],20,ICE,true)
 	var presets := [5,10,30,60,world.turns_per_day()]
 	for i in presets.size():
 		var count: int = presets[i]
 		button("turns:"+str(count),Rect2(444+i*113,318,104,41),str(count),wait_turns==count)
-	button("start",Rect2(444,378,556,51),"Ждать   ·   %d ход.    ↵" % wait_turns,true)
+	button("start",Rect2(444,378,556,51),"Ждать   ·   %d ход.    ·    Ввод" % wait_turns,true)
 	button("dawn",Rect2(444,444,270,46),"До рассвета   ·   Y")
 	button("sleep",Rect2(726,444,274,46),"Сон  +%d ОЗ   ·   R" % world.rules.sleep_heal)
 	draw_line(Vector2(445,513),Vector2(1000,513),FRAME)
-	label(Vector2(720,549),"Сон занимает один свободный ход. Отдых лечит вне боя.",16,PALE,true)
-	label(Vector2(720,582),"Угроза, голод или жажда прервут ожидание.",16,PALE,true)
-	label(Vector2(720,620),"Чтобы остановиться, щёлкните мышью или нажмите клавишу.",16,ICE,true)
+	label(Vector2(720,549),"Сон занимает один свободный ход и лечит вне боя.",19,PALE,true)
+	label(Vector2(720,582),"Угроза, голод или жажда прервут ожидание.",19,PALE,true)
+	label(Vector2(720,620),"Для отмены нажмите клавишу или щёлкните мышью.",19,ICE,true)
 
 func day_command(id: String) -> bool:
 	if id not in ["berries_now","water_now","dawn","market","wait_menu","start"]:

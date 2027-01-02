@@ -285,6 +285,11 @@ func idle() -> bool:
 func _input(event):
 	if not game:
 		return
+	# При вводе без скан-кода Windows может передать Pause для любой клавиши.
+	# Если физический код достоверен, сохраняем привязки независимо от раскладки.
+	if event is InputEventKey and event.physical_keycode in [KEY_NONE,KEY_UNKNOWN,KEY_PAUSE] and event.keycode not in [KEY_NONE,KEY_UNKNOWN]:
+		event = event.duplicate()
+		event.physical_keycode = event.keycode
 	if page=="" and game.world.lord.hp<=0:
 		defeat()
 	if event is InputEventKey and event.pressed and not event.echo:

@@ -502,7 +502,7 @@ func draw_resident(person):
 		oval(pos,Vector2(31,10),ICE)
 	oval(pos,Vector2(26,8),Color("173533aa"))
 	var bob := absf(sin(clock*21))*4 if trails.has(person) else 0.0
-	person.profession.art.figure(self,person.look,pos+Vector2(0,3-bob),78.0*minf(1,0.5+t*3))
+	person.profession.art.figure(self,person.look,pos+Vector2(0,3-bob),78.0*minf(1,0.5+t*3),person.held_tool(world.wood.tools))
 	if person.life.load>0:
 		item_icon("stone",pos+Vector2(-12,-19),0.84)
 	elif person.cargo>0 and person.logs:

@@ -13,6 +13,7 @@ var binding := -1
 var giving := false
 var quantity := 1
 var chosen := {}
+var awaiting_home_choice := false
 var bag_note := ""
 var pack = world.inventory
 
@@ -121,6 +122,8 @@ func bag_input(event) -> bool:
 				return true
 			for id in buttons:
 				if buttons[id].has_point(pointer):
+					if id=="sell_home" and event.double_click:
+						return true
 					bag_command(id)
 					break
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and not dropping:
@@ -142,6 +145,7 @@ func bag_rows() -> Array:
 	return rows
 
 func select_item(item: Dictionary):
+	awaiting_home_choice = false
 	chosen = item
 	quantity = 1
 	giving = false
@@ -206,10 +210,15 @@ func bag_command(id: String) -> bool:
 			"max": quantity = chosen.amount
 			"one": quantity = 1
 			"sell_home":
-				if bag_tab==2:
+				if bag_tab==2 and not chosen.is_empty():
 					bag_note = world.supplies.sell_home(world,chosen,quantity)
 					quantity = 1
-					sync_choice(bag_rows())
+					var rows := bag_rows()
+					if rows.any(func(item): return item.id==chosen.id and item.uid==chosen.uid):
+						sync_choice(rows)
+					else:
+						select_item({})
+						awaiting_home_choice = true
 			"consume":
 				call("cancel")
 				basket.clear()
@@ -292,19 +301,21 @@ func _draw():
 	if not chosen.is_empty():
 		draw_actions()
 	else:
-		label(Vector2(1178,349),"Нет выбранного предмета",19,MUTED,true)
+		label(Vector2(1178,349),"Выберите следующий предмет" if awaiting_home_choice and rows else "Нет выбранного предмета",20,ICE,true)
 	var tip := "Нажмите на ячейку, чтобы закрепить предмет. Нажмите на сочетание под ней, чтобы сменить клавишу."
 	if binding>=0:
 		tip = "Нажмите букву или цифру для сочетания с Alt.   Esc   Отмена"
 	elif bag_note!="":
 		tip = bag_note
 	elif bag_tab==2:
-		tip = "Из дома можно продавать напрямую в системный магазин. Место в инвентаре и очки действий не нужны."
+		tip = "Продажа из дома не требует места в инвентаре и не расходует ОД."
 	elif bag_tab==1:
 		tip = "Выберите предмет и количество или нажмите Q, чтобы подобрать всё, что поместится."
-	label(Vector2(720,754),tip,17,ICE if bag_note=="" else GOLD,true)
+	label(Vector2(720,754),tip,fit_size(tip,1280,20),ICE if bag_note=="" else GOLD,true)
 
 func sync_choice(rows: Array):
+	if bag_tab==2 and awaiting_home_choice:
+		return
 	var current := rows.filter(func(e): return e.id==chosen.get("id","") and e.uid==chosen.uid and e.get("cell")==chosen.get("cell"))
 	if current.is_empty():
 		select_item({} if rows.is_empty() else rows[mini(bag_page*PER_PAGE,rows.size()-1)])
@@ -362,7 +373,7 @@ func draw_contents(rows: Array, pages: int):
 		elif bag_tab==1:
 			sub = (sub+"   ·   " if item.durability>=0 else "")+"Клетка   %d, %d" % [item.cell.x,item.cell.y]
 		label(pos+Vector2(61,23),pack.catalog[item.id].title,18,GOLD if chosen==item else PALE)
-		label(pos+Vector2(61,43),sub,14,ICE if basket.has(item.uid) else MUTED)
+		label(pos+Vector2(61,45),sub,fit_size(sub,245,16),ICE if basket.has(item.uid) else MUTED)
 		label(pos+Vector2(327,34),"×%d" % item.amount,17,PALE,true)
 		label(pos+Vector2(413,34),"%d л" % pack.volume(item),17,ICE,true)
 		if rect.has_point(pointer) and pack.catalog[item.id].slot!="none":
@@ -428,9 +439,9 @@ func draw_actions():
 		var price: int = world.supplies.home_price(chosen)
 		draw_line(Vector2(988,470),Vector2(1368,470),FRAME)
 		label(Vector2(990,510),"Системный магазин",19,GOLD)
-		label(Vector2(1287,510),"%d зол." % world.supplies.gold,17,ICE,true)
+		label(Vector2(1287,510),"%d зол." % world.supplies.gold,20,ICE,true)
 		if price>0:
-			label(Vector2(1178,548),"Цена за штуку   ·   %d зол." % price,17,PALE,true)
+			label(Vector2(1178,548),"Цена за штуку   ·   %d зол." % price,20,PALE,true)
 			button("sell_home",Rect2(988,566,380,49),"Продать из дома  ×%d   ·   +%d зол." % [quantity,quantity*price])
 		else:
 			label(Vector2(1178,556),"Система не покупает этот предмет",17,MUTED,true)

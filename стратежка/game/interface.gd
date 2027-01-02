@@ -405,7 +405,7 @@ func hint():
 		var line_width := ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
 		var text_size := mini(17,floori(17*(width-14)/maxf(1,line_width)))
 		draw_rect(Rect2(mid-width/2,y,width,38),Color("07172bdb"))
-		label(Vector2(mid,y+25),line,text_size,GOLD if timeout>0 else PALE,true)
+		shortcut_hint(Vector2(mid,y+25),line,text_size,GOLD if timeout>0 else PALE)
 	if Input.is_physical_key_pressed(KEY_I) or lord_rect.has_point(pointer):
 		draw_set_transform(Vector2(0,field_bottom()-660))
 		panel(Rect2(278,390,566,216))

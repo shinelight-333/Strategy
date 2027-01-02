@@ -318,7 +318,7 @@ func _draw():
 			hint_text = notice
 		var y := field_bottom()-41
 		draw_rect(Rect2(317,y,806,34),Color("061a32ed"))
-		label(Vector2(720,y+23),hint_text,16,GOLD if timeout>0 or targeting else PALE,true)
+		shortcut_hint(Vector2(720,y+23),hint_text,17,GOLD if timeout>0 or targeting else PALE)
 	if context.has_area():
 		buttons.clear()
 		panel(context)
@@ -354,7 +354,10 @@ func action_button(i: int, r: Rect2, menu: bool):
 	if menu and action=="chop" and world.wood.trees.has(menu_target):
 		title = {"fell":"Рубить дерево","process":"Обработать ствол","root":"Выкорчевать пень"}[world.wood.trees[menu_target].stage]
 	label(origin+Vector2(41 if menu else 35,5),title,16 if menu else 14,PALE)
-	label(origin+Vector2(r.size.x-11,6),LETTERS[i],14,GOLD,true)
+	if SHORTCUTS[i]==KEY_ENTER:
+		key_icon("↵",origin+Vector2(r.size.x-16,0),GOLD)
+	else:
+		label(origin+Vector2(r.size.x-12,6),LETTERS[i],16,GOLD,true)
 
 func worker_actions():
 	super()

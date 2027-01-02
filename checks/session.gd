@@ -218,8 +218,17 @@ func run():
 	check(not s.save_slot(0),"До выхода на поляну")
 	village()
 	await frame()
+	var virtual := InputEventKey.new()
+	virtual.pressed = true
+	for physical in [KEY_NONE,KEY_PAUSE]:
+		virtual.physical_keycode = physical
+		for code in [KEY_L,KEY_ESCAPE,KEY_E,KEY_ESCAPE]:
+			virtual.keycode = code
+			root.push_input(virtual,true)
+			check(s.page=="" and s.game.wait_open==(code==KEY_L) and s.game.bag_open==(code==KEY_E),"Горячая клавиша %d при физическом коде %d" % [code,physical])
 	var input := InputEventKey.new()
 	input.physical_keycode = KEY_G
+	input.keycode = KEY_L
 	input.pressed = true
 	root.push_input(input,true)
 	check(s.game.grid,"Событие окна обрабатывается ровно один раз")

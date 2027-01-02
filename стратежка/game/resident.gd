@@ -82,6 +82,16 @@ var task: String:
 func military() -> bool:
 	return profession.get("army",false)
 
+# После обучения в руках остаётся прежняя вещь, в том числе в старых партиях.
+func held_tool(tools: Dictionary) -> String:
+	if military():
+		return profession.id
+	if equipment.durability>0:
+		for id in tools:
+			if tools[id].title==equipment.tool:
+				return id
+	return "none"
+
 func performance() -> float:
 	var rate: float = 1.0 if mastery=="wood" else 1.0+rules.mastery_bonus/100.0
 	if not life.housed and cycle and cycle.number()>1:
