@@ -95,6 +95,48 @@ func group(count: int):
 		check(w.residents[1].equipment.durability==w.professions.farmer.durability,"Личное снаряжение")
 		w.residents[0].equipment.durability += 1
 
+func hint_checks():
+	var p = game.selected
+	var w = game.world
+	game.set_process(false)
+	game.pointer = Vector2(835,234)
+	check(game.dossier_hint().is_empty(),"Без Alt нет подсказки")
+	var alt := InputEventKey.new()
+	alt.physical_keycode = KEY_ALT
+	alt.keycode = KEY_ALT
+	alt.pressed = true
+	Input.parse_input_event(alt)
+	await process_frame
+	for i in p.stats.size():
+		game.pointer = Vector2(1017,234+41*i)
+		var hint = game.dossier_hint()
+		check(hint.size()==2 and hint[0].contains(p.STATS[i]) and hint[1]!="","Подсказка "+p.STATS[i])
+	game.pointer = Vector2(832,316)
+	game.queue_redraw()
+	await frame("resident-stat")
+	var old_features = p.features
+	var old_traits = p.traits
+	p.features = [{"data":w.features.strong,"known":true},{"data":w.features.lucky,"known":false}] as Array[Dictionary]
+	p.traits = [{"data":w.traits.kind,"known":false}] as Array[Dictionary]
+	game.pointer = Vector2(1150,415)
+	var bonus := " ".join(game.dossier_hint())
+	check(bonus.contains("Сила +"+str(w.features.strong.bonus)) and not bonus.contains(w.features.lucky.title),"Только известные особенности")
+	game.queue_redraw()
+	await frame("resident-feature")
+	game.pointer = Vector2(1170,503)
+	check(not " ".join(game.dossier_hint()).contains(w.traits.kind.title),"Скрытая черта не раскрывается")
+	p.traits[0].known = true
+	check(" ".join(game.dossier_hint()).contains(w.traits.kind.hint),"Описание открытой черты")
+	game.queue_redraw()
+	await frame("resident-trait")
+	alt.pressed = false
+	Input.parse_input_event(alt)
+	await process_frame
+	check(game.dossier_hint().is_empty(),"Отпускание Alt скрывает подсказку")
+	p.features = old_features
+	p.traits = old_traits
+	game.set_process(true)
+
 func run():
 	setup(false)
 	game.world.lord.cell = Vector2i(12,12)
@@ -103,6 +145,11 @@ func run():
 	game._process(4.0)
 	check(game.results and game.world.turn==0,"Обычный призыв")
 	await frame("five")
+	check(not game.buttons.has("berries"),"В итогах нет отдельного сбора ягод")
+	click("inspect_0")
+	await frame()
+	click("harvest")
+	check(game.estate_page=="mine" and game.team()==[game.world.residents[0]] and not game.results and not game.details,"Добыча из итогов призыва")
 	game.free()
 	setup(false)
 	await frame()
@@ -131,6 +178,8 @@ func run():
 	click("inspect_9")
 	await frame("resident")
 	check(game.details and game.selected==w.residents[9],"Последний в итогах")
+	check(not game.buttons.has("berries_one") and not game.buttons.has("chop_one"),"В карточке нет старых кнопок добычи")
+	await hint_checks()
 	press(KEY_SPACE)
 	press(KEY_D)
 	press(KEY_ESCAPE)

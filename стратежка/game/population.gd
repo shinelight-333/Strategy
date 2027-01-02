@@ -3,6 +3,10 @@ extends "res://game/interface.gd"
 const PAGE := 5
 const EXIT_INTERVAL := 0.30
 const CROSSING := 0.85
+const STAT_FIRST_Y := 234
+const STAT_STEP := 41
+const FEATURES_Y := 391
+const TRAITS_Y := 482
 var roster_start := 0
 var result_start := 0
 var profession := ""
@@ -77,12 +81,10 @@ func summary():
 		label(Vector2(x,549),person.profession.title+" · "+person.age_text(),14,PALE,true)
 		draw_circle(Vector2(x+70,383),6,ICE,false,2,true)
 		draw_line(Vector2(x+74,388),Vector2(x+81,395),ICE,2,true)
-	button("all",Rect2(209,582,176,45),"Снять отметки" if arrivals.size()==count else "Выбрать всех")
-	button("dispatch",Rect2(397,582,200,45),"Переместить  ·  %d" % arrivals.size(),false,not arrivals.is_empty())
-	button("berries",Rect2(609,582,227,45),"      Собирать ягоды",true,not arrivals.is_empty())
-	supply_icon(0,Vector2(635,621),33)
-	label(Vector2(925,612),"%d – %d  /  %d" % [result_start+1,mini(result_start+PAGE,count),count],17,ICE,true)
-	button("close",Rect2(1011,582,204,45),"К лорду   ·   Esc")
+	button("all",Rect2(231,582,208,45),"Снять отметки" if arrivals.size()==count else "Выбрать всех")
+	button("dispatch",Rect2(451,582,252,45),"Переместить  ·  %d" % arrivals.size(),false,not arrivals.is_empty())
+	label(Vector2(849,612),"%d – %d  /  %d" % [result_start+1,mini(result_start+PAGE,count),count],18,ICE,true)
+	button("close",Rect2(995,582,214,45),"К лорду   ·   Esc")
 
 func roster():
 	var people := filtered()
@@ -162,6 +164,7 @@ func dossier():
 	label(Vector2(991,108),p.full_name,30,GOLD,true)
 	label(Vector2(991,137),job_title(),18,PALE,true)
 	button("close",Rect2(1357,81,39,37),"×")
+	label(Vector2(1263,137),"Alt  ·  Подсказки",16,ICE,true)
 	if not p.military() and not results:
 		button("profession_change",Rect2(587,88,201,43),"Сменить профессию")
 	for rect in [Rect2(587,155,205,407),Rect2(800,155,250,407),Rect2(1058,155,336,407)]:
@@ -176,7 +179,7 @@ func dossier():
 	label(Vector2(689,539),p.equipment.bag,16,PALE,true)
 	label(Vector2(819,191),"Характеристики",22,GOLD)
 	for i in p.stats.size():
-		var y := 234+41*i
+		var y := STAT_FIRST_Y+STAT_STEP*i
 		label(Vector2(819,y),p.STATS[i],18)
 		label(Vector2(1017,y),str(p.stats[i]),20,ICE,true)
 	label(Vector2(1076,191),"Состояние",22,GOLD)
@@ -191,13 +194,70 @@ func dossier():
 	label(Vector2(1230,313),"ОД  %d  /  %d" % [p.round_ap,p.ap],16,GOLD)
 	label(Vector2(1076,335),"%s   %d     ·     %.1f / %.1f кг" % ["Брёвна" if p.wood_load() else "Ягоды",p.cargo,p.cargo*p.unit_weight(),p.capacity()],16,GOLD)
 	label(Vector2(1076,356),"%s  %d    ·    Топор  %s" % [p.equipment.tool,p.equipment.durability,("%d/%d" % [p.axe,world.wood.tools.axe.durability]) if p.axe else "сломан" if p.broken_axes else "—"],15)
-	discoveries(391,"Особенности",p.features)
-	discoveries(482,"Характер",p.traits)
+	discoveries(FEATURES_Y,"Особенности",p.features)
+	discoveries(TRAITS_Y,"Характер",p.traits)
 	button("find",Rect2(588,579,139,46),"На карте")
 	button("send_one",Rect2(735,579,145,46),"Переместить")
-	button("berries_one",Rect2(888,579,138,46),"Сбор ягод",true)
-	button("chop_one",Rect2(1034,579,140,46),"Рубить",true)
+	button("harvest",Rect2(888,579,286,46),"Добыча",true)
 	button("close_card",Rect2(1182,579,210,46),"К итогам призыва" if results else "Назад   ·   Esc")
+	var hint := dossier_hint()
+	if not hint.is_empty():
+		draw_dossier_hint(hint)
+
+func stat_explanation(id: String) -> String:
+	var rules := world.rules
+	match id:
+		"strength": return "Определяет вес груза и силу удара."
+		"agility": return "За единицу  +%d ОД за ход и +%d к инициативе." % [rules.ap_agility,rules.initiative_agility]
+		"body": return "За единицу  +%d ОЗ и +%d к запасу сил." % [rules.hp_per_body,rules.energy_body]
+		"endurance": return "За единицу  +%d к запасу сил и +%d ОД за ход." % [rules.energy_endurance,rules.ap_endurance]
+		"perception": return "Повышает инициативу и точность стрельбы."
+		"charisma": return "Умение располагать к себе людей."
+		"leadership": return "Определяет размер отряда командира."
+		"luck": return "Помогает получить больше при рубке деревьев."
+	return ""
+
+func dossier_hint() -> PackedStringArray:
+	if not details or not (Input.is_physical_key_pressed(KEY_ALT) or Input.is_key_pressed(KEY_ALT)):
+		return []
+	var p := selected
+	if Rect2(800,155,250,407).has_point(pointer):
+		var i := floori((pointer.y-STAT_FIRST_Y+27)/STAT_STEP)
+		if i<0 or i>=p.stats.size():
+			return ["Характеристики","Наведите на название или значение параметра."]
+		return [p.STATS[i]+"   ·   "+str(p.stats[i]),stat_explanation(p.ATTRIBUTES[i])]
+	if not Rect2(1058,FEATURES_Y-25,336,562-(FEATURES_Y-25)).has_point(pointer):
+		return []
+	var features := pointer.y<TRAITS_Y-25
+	var lines := PackedStringArray(["Особенности" if features else "Характер"])
+	var eye := world.lord.has_gift("eye")
+	for entry in (p.features if features else p.traits):
+		if not entry.known and not eye:
+			continue
+		var data: Dictionary = entry.data
+		if features:
+			var stat: String = p.STATS[p.ATTRIBUTES.find(data.stat)]
+			lines.append("%s   ·   %s +%d" % [data.title,stat,data.bonus])
+		else:
+			lines.append(data.title+" — "+world.traits[data.id].hint)
+	if lines.size()==1:
+		lines.append("Врождённые бонусы пока скрыты." if features else "Черты характера пока не проявились.")
+	elif features:
+		lines.append("Бонусы уже учтены в характеристиках.")
+	return lines
+
+func draw_dossier_hint(lines: PackedStringArray):
+	var width := 0.0
+	for line in lines:
+		width = maxf(width,ThemeDB.fallback_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x)
+	width = clampf(width+42,265,468)
+	var height := 47+25*(lines.size()-1)
+	var edge := 788 if pointer.x<1050 else 1046
+	var at := Vector2(edge-width,clampf(pointer.y-36,71,638-height))
+	panel(Rect2(at,Vector2(width,height)))
+	label(at+Vector2(20,30),lines[0],19,GOLD)
+	for i in range(1,lines.size()):
+		label(at+Vector2(20,30+25*i),lines[i],fit_size(lines[i],width-40,18),PALE)
 
 func discoveries(y: int, title: String, entries: Array[Dictionary]):
 	draw_line(Vector2(1076,y-25),Vector2(1374,y-25),FRAME)

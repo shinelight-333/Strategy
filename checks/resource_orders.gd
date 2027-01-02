@@ -149,6 +149,13 @@ func press(id: String):
 
 func buttons():
 	setup()
+	g.choose(w.residents.slice(0,2))
+	await press("detail")
+	check(g.details,"Карточка выбранного жителя")
+	await press("harvest")
+	check(g.estate_page=="mine" and g.team()==[w.residents[0]] and not g.details,"Из карточки в добычу с одним жителем")
+	g.estate_action("close")
+	g.return_to_lord()
 	await press("harvest")
 	await press("kind:gather")
 	await press("kind:chop")

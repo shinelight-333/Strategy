@@ -427,12 +427,6 @@ func population_command(id: String):
 		issue_order(id,menu_move if id=="move" else menu_target)
 		return
 	match id:
-		"chop_one":
-			choose([selected])
-			issue_order("chop")
-		"berries","berries_one":
-			choose(arrivals if id=="berries" else [selected])
-			issue_order("gather")
 		"outside":
 			allow_outside = not allow_outside
 			timeout = 0
@@ -524,7 +518,10 @@ func command(id: String):
 		issue_order("mine")
 		return
 	if id=="harvest":
-		clear_orders_ui()
+		if details:
+			choose([selected])
+		else:
+			clear_orders_ui()
 		open_estate("mine")
 		return
 	if id=="estate":
