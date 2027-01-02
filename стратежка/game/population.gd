@@ -122,9 +122,12 @@ func roster():
 			label(Vector2(x+214,626),"×%d" % person.cargo,14,RED if person.load_ratio()>1 else GOLD)
 		meter(Vector2(x+89,633),151,7,person.energy,person.max_energy,ICE)
 
+static func meter_fill(value: int, limit: int) -> float:
+	return clampf(float(value)/limit,0.0,1.0) if limit>0 else 0.0
+
 func meter(p: Vector2, width: float, height: float, value: int, limit: int, tint: Color):
 	draw_rect(Rect2(p,Vector2(width,height)),Color("284862"))
-	draw_rect(Rect2(p,Vector2(width*value/limit,height)),tint)
+	draw_rect(Rect2(p,Vector2(width*meter_fill(value,limit),height)),tint)
 	for i in range(1,10):
 		var tick := p+Vector2(width*i/10,0)
 		draw_line(tick,tick+Vector2(0,height),INK,1)

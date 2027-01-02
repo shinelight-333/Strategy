@@ -258,7 +258,10 @@ func development():
 	check(e.value(w,"people")==10,"Все люди из портала")
 	w.wood.stock = 300
 	e.s.stock.stone = 150
-	e.s.stock.ore = 10
+	var need: int = e.iron.ore.need
+	e.s.stock.ore = 3*need
+	check(g.meter_fill(e.value(w,"ore"),need)==1.0,"Избыток руды не расширяет шкалу")
+	check(g.meter_fill(1,2)==0.5 and g.meter_fill(0,need)==0.0,"Частично заполненная и пустая шкалы")
 	w.inventory.add(w.inventory.create("magic",19))
 	e.deposit(w)
 	check(e.upgrade(w)!="" and w.wood.stock==300,"Не выполнено одно условие")
@@ -274,6 +277,7 @@ func development():
 	await click("overview")
 	await click("upgrade")
 	check(e.s.rank=="iron" and w.plot.size==Vector2i(50,50) and w.cycle.plot==w.plot and e.s.stock.magic==0 and w.wood.stock==0,"Расширение и списание")
+	check(e.s.stock.ore==2*need,"После повышения лишняя руда остаётся на складе")
 	check(e.supply_count(w,"wall_plan")==1 and e.upgrade(w)!="","Однократная награда")
 	w.wood.stock = 130
 	e.s.stock.stone = 28
