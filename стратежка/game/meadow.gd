@@ -179,6 +179,12 @@ func _input(event):
 			dragging = event.pressed and over_field()
 		if not event.pressed:
 			if boxing and event.button_index==MOUSE_BUTTON_LEFT:
+				if selected and not event.ctrl_pressed and over_field() and box_start.distance_to(pointer)<=6:
+					var cell := resource_at()
+					if world.food.has_minerals(world,cell):
+						issue_order("mine")
+						inspect_zone(cell)
+						return
 				if not pick_map(event.ctrl_pressed,false) and over_field() and not selected:
 					select_or_walk()
 			return
@@ -433,8 +439,7 @@ func object_command(id: String):
 	timeout = 0
 	territory = false
 	if id=="miners":
-		open_estate("mine")
-		mine_cell = menu_target
+		open_estate("mine",menu_target)
 		return
 	if id=="personal":
 		var error := world.start_work(object_action(),menu_target)
@@ -478,6 +483,13 @@ func command(id: String):
 		if id.begins_with("job:") or id.begins_with("team:"):
 			apply_profession(id.get_slice(":",1),id.begins_with("team:"))
 		close_professions()
+		return
+	if id=="mine_here":
+		issue_order("mine")
+		return
+	if id=="harvest":
+		clear_orders_ui()
+		open_estate("mine")
 		return
 	if id=="estate":
 		open_estate()
@@ -579,9 +591,8 @@ func select_cell(cell: Vector2i):
 			if estate.area(estate.s.sites[anchor].id,anchor).has_point(cell):
 				open_estate("army" if estate.s.sites[anchor].id=="barracks" else "works")
 				return
-		if estate.s.deposits.has(cell):
-			open_estate("mine")
-			mine_cell = cell
+		if world.food.has_minerals(world,cell):
+			open_estate("mine",cell)
 			return
 	if build != "":
 		var error := world.place(build,cell)

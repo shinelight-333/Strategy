@@ -302,7 +302,7 @@ func zone_panel():
 	var amount := 0
 	var sources := world.food.sources(work_mode,draft,world)
 	for cell in sources:
-		amount += world.estate.s.deposits[cell].stone if work_mode=="mine" else world.food.available(work_mode,cell)
+		amount += world.food.mineral_count(world,cell,"stone") if work_mode=="mine" else world.food.available(work_mode,cell)
 	label(Vector2(992,431),"Целей   %d     ·     %s %d" % [sources.size(),"Древесина от" if work_mode in world.wood.JOBS else "Камень" if work_mode=="mine" else "Ягоды",amount],16,ICE)
 	label(Vector2(990,470),"Остановить приказ",19,GOLD)
 	var limited: bool = draft.condition!="none"

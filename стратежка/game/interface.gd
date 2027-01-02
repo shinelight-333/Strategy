@@ -127,6 +127,9 @@ func resource_at() -> Vector2i:
 	var cell := cursor_cell()
 	if not world.scout.known.has(cell):
 		return world.MAP.end
+	for pile in world.inventory.ground:
+		if world.scout.known.has(pile) and world.food.has_minerals(world,pile) and (local-field.pile_position(pile)+Vector2(0,17)).length()<=18:
+			return pile
 	for pile in world.wood.ground:
 		if not world.scout.known.has(pile):
 			continue
@@ -138,7 +141,7 @@ func resource_at() -> Vector2i:
 		if (local-iso(pile)-Vector2(23,-1)).length()<=18:
 			return pile
 	var rock := rock_at(cell)
-	if world.estate.s.deposits.has(rock):
+	if world.food.has_minerals(world,rock):
 		return rock
 	if world.food.ripe.has(cell) or world.food.ground.has(cell) or world.wood.trees.has(cell) or world.wood.ground.has(cell):
 		return cell
@@ -323,7 +326,7 @@ func header():
 	if ui.magic:
 		label(Vector2(1087,20),"Крист.  %d" % world.inventory.count("magic"),14,ICE)
 	if ui.stone:
-		label(Vector2(1087,39),"Камень  %d" % world.inventory.count("stone"),14,PALE)
+		label(Vector2(1087,39),"Камень  %d" % world.estate.s.stock.stone,14,PALE)
 	if ui.day:
 		var color := ICE if sky.night else GOLD
 		draw_circle(Vector2(1204,14),8,color)

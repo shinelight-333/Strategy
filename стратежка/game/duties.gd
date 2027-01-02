@@ -13,8 +13,8 @@ static func assign(w, people: Array, job: String, cell := Vector2i.ZERO, outside
 		config.outside = outside
 		if not outside and (not w.plot.has_point(cell) or people.any(func(p): return not w.plot.has_point(p.cell))):
 			return "Нужно разрешение на выход за границу"
-		if not w.estate.s.deposits.has(cell) or not w.food.inside(w,config,cell):
-			return "Выберите открытую залежь внутри зоны"
+		if not w.food.has_minerals(w,cell) or not w.food.inside(w,config,cell):
+			return "Выберите валун или добычу на земле внутри зоны"
 		config.porters = config.porters.filter(func(uid): return people.any(func(p): return p.uid==uid))
 		if config.porters.size()==people.size():
 			return "Оставьте хотя бы одного добытчика"
@@ -27,7 +27,7 @@ static func assign(w, people: Array, job: String, cell := Vector2i.ZERO, outside
 			return "Проверьте профессии выбранной группы"
 		if job=="construct" and p.profession.id!="builder":
 			return "Для строительства нужен строитель"
-		if p.cargo or (p.life.load>0 and job!="mine"):
+		if (job!="mine" and (p.cargo or p.life.load>0)) or (p.cargo and p.order not in w.food.WORK):
 			return "Дождитесь доставки груза"
 		if p.life.revolt or (p.loyalty<w.rules.low_loyalty and randi_range(1,100)<=w.rules.refusal):
 			return p.first_name+" отказывается  ·  низкая лояльность"
@@ -186,7 +186,7 @@ static func mine(w,p) -> bool:
 	cells.sort_custom(func(a,b): return p.cell.distance_squared_to(a)<p.cell.distance_squared_to(b))
 	var collecting := not cells.is_empty()
 	if not collecting:
-		var seams: Array = w.food.sources("mine",zone,w)
+		var seams: Array = w.estate.s.deposits.keys().filter(func(c): return w.food.inside(w,zone,c))
 		if porter and not seams.is_empty() and w.residents.any(func(other): return is_same(other.zone,zone) and other.uid not in zone.porters):
 			p.waiting = true
 			return false

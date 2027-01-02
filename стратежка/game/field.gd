@@ -113,6 +113,10 @@ func draw_supplies():
 		for zone in world.logistics.zones(world).values():
 			if zone.visible and (game.show_zones or game.members.any(func(p): return is_same(p.zone,zone))):
 				draw_zone(zone)
+	if game.work_mode=="mine" and not game.zone_open:
+		for cell in food.mineral_cells(world):
+			if world.scout.known.has(cell):
+				diamond(iso(cell),TILE*1.35,Color("85ffe832"),GOLD if hover==cell else ICE,2)
 	var offsets := [Vector2(-16,-11),Vector2(-5,-19),Vector2(9,-24),Vector2(18,-12),Vector2(2,-6)]
 	for cell in food.ripe:
 		if not world.scout.known.has(cell):

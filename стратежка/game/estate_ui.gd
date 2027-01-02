@@ -10,6 +10,9 @@ var estate_hover := ""
 var plan_id := ""
 var plan_cells := []
 var move_from := Vector2i.MAX
+const RESOURCES := {"gather":"Ягоды","chop":"Древесина","mine":"Камень"}
+var resource_kind := "mine"
+var resource_cells := []
 var mine_cell := Vector2i.MAX
 var picked := []
 var list_start := 0
@@ -18,7 +21,7 @@ var old_zoom := 1
 var old_grid := false
 var drawing := false
 
-func open_estate(tab := "overview"):
+func open_estate(tab := "overview", source := Vector2i.MAX):
 	if not world.summoned:
 		say("Сначала призовите первых жителей")
 		return
@@ -27,6 +30,8 @@ func open_estate(tab := "overview"):
 	estate_profession = ""
 	estate_note = ""
 	list_start = 0
+	if tab=="mine":
+		select_resource("mine",source)
 	buttons.clear()
 
 func team(army := false) -> Array:
@@ -95,7 +100,7 @@ func page_by(d: int):
 func list_entries() -> Array:
 	match estate_page:
 		"people","army": return world.residents.filter(func(p): return p.military()==(estate_page=="army") and (estate_profession=="" or p.profession.id==estate_profession))
-		"mine": return estate.s.deposits.keys().filter(func(c): return world.scout.known.has(c))
+		"mine": return resource_cells
 		"works": return estate.s.sites.keys()
 	return []
 
@@ -106,10 +111,20 @@ func estate_action(id: String):
 	if id=="jobs":
 		call("open_professions")
 		return
+	if id.begins_with("kind:"):
+		select_resource(id.get_slice(":",1))
+		return
+	if id=="to_harvest":
+		id = "mine"
+	if id=="pick_workers":
+		id = "people"
 	if id in PAGES:
+		if id=="mine":
+			select_resource(resource_kind,mine_cell)
 		estate_profession = ""
 		estate_page = id
-		list_start = 0
+		if id!="mine":
+			list_start = 0
 		return
 	if id.begins_with("pick:"):
 		var uid := id.get_slice(":",1).to_int()
@@ -160,13 +175,35 @@ func estate_action(id: String):
 				error = "Нет свободных от груза строителей. Обучите жителя по книге."
 			else:
 				error = world.Duties.assign(world,team(),"construct")
-		"mine_now":
-			if team().is_empty() or not estate.s.deposits.has(mine_cell):
+		"free_workers":
+			picked = free_workers().map(func(p): return p.uid)
+			return
+		"mine_now","start_work","map_source":
+			var people := team()
+			if people.is_empty():
+				estate_note = "Сначала выберите работников"
 				return
+			if id=="map_source":
+				estate_page = ""
+				choose(people)
+				issue_order(resource_kind)
+				return
+			if mine_cell not in resource_cells:
+				estate_note = "Выберите цель в списке или на карте"
+				return
+			var job := resource_job(mine_cell)
+			if id=="start_work":
+				error = world.issue(people,job,mine_cell,sprint)
+				if error!="":
+					estate_note = error
+					return
 			estate_page = ""
-			choose(team())
-			work_mode = "mine"
-			inspect_zone(mine_cell)
+			choose(people)
+			if id=="mine_now":
+				work_mode = job
+				inspect_zone(mine_cell)
+			else:
+				say("%s   ·   Работников %d   ·   Пробел — следующий ход" % [world.food.TITLES[job],people.size()])
 			return
 		"hire": error = estate.hire(world)
 		"guard","escort","assault":
@@ -328,7 +365,7 @@ func _draw():
 	var hint: String = {
 		"overview":"Книга строителя встречается на новых залежах и у волка. Чертёж колодца продаётся в магазине B.",
 		"people":"Отметьте жителей для работы. За едой они идут сами дважды в сутки. До колодца оставляйте фляги в доме.",
-		"mine":"В «Жителях» отметьте работников, затем выберите залежь. За границей купол не защищает.",
+		"mine":"Выберите ресурс, цель и работников. После приказа нажимайте Пробел. Для выхода за границу настройте зону.",
 		"works":"Место выбирается на карте. После закладки назначьте строителей. На очереди они работают сообща.",
 		"army":"Отметьте бойцов и откройте «Оборона» для управления отрядом, экипировкой и наймом.",
 		"neighbors":"Выберите жителя для обучения или отряд в гарнизоне. После приказа закройте окно и продолжайте ходы.",
@@ -412,33 +449,106 @@ func roster_page():
 			var n: int = estate.supply_count(world,id+"_book")
 			button(id,Rect2(979,317+i*60,330,49),world.professions[id].title+"   ·   книг %d" % n,false,n>0 and team().size()==1)
 		label(Vector2(984,475),"Выбрано   ·   %d" % team().size(),18,ICE)
-		button("mine",Rect2(979,511,330,51),"К залежам")
+		button("to_harvest",Rect2(979,511,330,51),"Добыча")
 		button("works",Rect2(979,576,330,51),"К стройкам")
+
+func free_workers() -> Array:
+	return world.residents.filter(func(p): return not p.military() and p.order=="" and not world.Duties.handles(p) and not p.cargo and p.hp>0 and p.cell.distance_to(world.lord.cell)<=world.rules.horn_range)
+
+func resource_job(cell: Vector2i) -> String:
+	if resource_kind=="gather":
+		return "gather" if world.food.ripe.get(cell,0)>0 else "carry"
+	if resource_kind=="chop":
+		if not world.wood.trees.has(cell):
+			return "logs"
+		return "root" if world.wood.trees[cell].stage=="root" else "chop"
+	return "mine"
+
+# Пока открыт список, ход не меняется. Не сортируем весь лес в каждом кадре.
+func select_resource(kind: String, preferred := Vector2i.MAX):
+	resource_kind = kind
+	if kind=="mine":
+		resource_cells = world.food.mineral_cells(world)
+	else:
+		var cells: Dictionary = (world.food.ground if kind=="gather" else world.wood.ground).duplicate()
+		cells.merge(world.food.ripe if kind=="gather" else world.wood.trees)
+		resource_cells = cells.keys().filter(func(c): return world.food.available(resource_job(c),c)>0)
+	resource_cells = resource_cells.filter(func(c): return world.scout.known.has(c))
+	var origin: Vector2i = world.placed.house
+	resource_cells.sort_custom(func(a,b):
+		if world.plot.has_point(a)!=world.plot.has_point(b):
+			return world.plot.has_point(a)
+		return origin.distance_squared_to(a)<origin.distance_squared_to(b))
+	mine_cell = preferred if preferred in resource_cells else (resource_cells.front() if resource_cells else Vector2i.MAX)
+	list_start = floori(maxi(0,resource_cells.find(mine_cell))/float(PER_LIST))*PER_LIST
 
 func mine_page():
 	var cells := list_entries()
-	label(Vector2(119,242),"Разведанные залежи",21,GOLD)
-	label(Vector2(427,242),"Камень         Руда          Книга",17,ICE)
+	var people := team()
+	var idle := free_workers()
+	var stocks := [world.food.stock,world.wood.stock,estate.s.stock.stone]
+	for i in RESOURCES.size():
+		var kind: String = RESOURCES.keys()[i]
+		var at := Vector2(110+i*231,210)
+		button("kind:"+kind,Rect2(at,Vector2(222,48)),"",resource_kind==kind)
+		if kind=="gather":
+			supply_icon(0,at+Vector2(27,39),33)
+		elif kind=="chop":
+			wood_icon(at+Vector2(26,23),1.0)
+		else:
+			item_icon("stone",at+Vector2(26,24),1.0)
+		label(at+Vector2(49,31),RESOURCES[kind],18,GOLD if resource_kind==kind else PALE)
+		label(at+Vector2(189,31),str(stocks[i]),16,ICE,true)
+	label(Vector2(124,289),"Источник",16,MUTED)
+	label(Vector2(315,289),"Клетка",16,MUTED)
+	label(Vector2(450,289),"Территория",16,MUTED)
+	label(Vector2(619,289),"Можно добыть",16,MUTED)
 	for i in mini(PER_LIST,cells.size()-list_start):
 		var cell: Vector2i = cells[i+list_start]
-		var d: Dictionary = estate.s.deposits[cell]
-		var y: int = 260+i*47
-		button("rock:"+str(i+list_start),Rect2(111,y,682,42),"",cell==mine_cell)
-		item_icon("stone",Vector2(144,y+22),0.92)
-		label(Vector2(181,y+27),str(cell)+"   ·   "+("Владение" if world.plot.has_point(cell) else "За границей"),16)
-		label(Vector2(446,y+27),str(d.stone),17,PALE)
-		label(Vector2(556,y+27),str(d.ore),17,GOLD)
-		label(Vector2(639,y+27),"%d%%" % estate.book_chance(world) if d.new else "Проверено",16,ICE if d.new else MUTED)
+		var job := resource_job(cell)
+		var y := 300+i*42
+		var inside := world.plot.has_point(cell)
+		var title := ""
+		var amount := ""
+		if job=="mine":
+			title = "Валун" if estate.s.deposits.has(cell) else "На земле"
+			amount = "%d кам.   %d руды" % [world.food.mineral_count(world,cell,"stone"),world.food.mineral_count(world,cell,"ore")]
+		else:
+			title = "Куст" if job=="gather" else "Ягоды на земле" if job=="carry" else world.wood.title(cell)
+			amount = "×%d" % world.food.available(job,cell)
+		button("rock:"+str(i+list_start),Rect2(110,y,685,38),"",cell==mine_cell)
+		label(Vector2(125,y+25),title,15,GOLD if cell==mine_cell else PALE)
+		label(Vector2(315,y+25),str(cell),16)
+		label(Vector2(450,y+25),"Владение" if inside else "За границей",16,ICE if inside else RED)
+		label(Vector2(620,y+25),amount,16)
+	if cells.is_empty():
+		label(Vector2(450,425),"Нет доступных источников",21,GOLD,true)
+		label(Vector2(450,463),"Разведайте новые клетки на карте",17,MUTED,true)
 	list_nav(cells.size())
-	panel(Rect2(815,215,513,437))
-	label(Vector2(846,263),"Камень и железная руда",23,GOLD)
-	label(Vector2(846,314),"Работников выбрано   ·   %d" % team().size(),18,ICE)
-	label(Vector2(846,354),"Книга строителя может выпасть один раз",17)
-	label(Vector2(846,380),"при первой добыче на каждой залежи.",17)
-	label(Vector2(846,417),"Найденная книга поступит в дом лорда.",17,MUTED)
-	label(Vector2(846,454),"ПКМ по валуну на карте — добыть лично.",17,MUTED)
-	button("people",Rect2(844,493,455,53),"Выбрать работников")
-	button("mine_now",Rect2(844,560,455,55),"Настроить зону добычи",true,mine_cell in cells and not team().is_empty())
+	label(Vector2(520,635),"На вкладках — запасы дома",16,ICE)
+	panel(Rect2(815,210,513,451))
+	label(Vector2(844,252),"Работники   ·   %d" % people.size(),23,GOLD)
+	button("free_workers",Rect2(844,271,218,46),"Свободные   ·   %d" % idle.size(),false,not idle.is_empty())
+	button("pick_workers",Rect2(1072,271,226,46),"Выбрать вручную")
+	var names := people.slice(0,3).map(func(p): return p.first_name)
+	var note := "Отметьте гражданских жителей" if people.is_empty() else ", ".join(names)+("  +%d" % (people.size()-3) if people.size()>3 else "")
+	label(Vector2(844,347),note,16,ICE)
+	draw_line(Vector2(844,366),Vector2(1299,366),FRAME)
+	var ready := not people.is_empty() and not cells.is_empty()
+	var outside := (not cells.is_empty() and not world.plot.has_point(mine_cell)) or people.any(func(p): return not world.plot.has_point(p.cell))
+	var info := "Склад   ·   Ягоды, древесина и камень указаны сверху"
+	if not cells.is_empty():
+		info = "%s   ·   %s   ·   радиус %d м" % [world.food.TITLES[resource_job(mine_cell)],mine_cell,world.rules.work_radius]
+	label(Vector2(844,400),info,17,GOLD)
+	var hint := "Работники сами доставят добычу в хранилище."
+	if outside:
+		hint = "В настройках зоны разрешите выход за границу."
+	elif resource_kind=="mine" and estate.s.deposits.get(mine_cell,{}).get("new",false):
+		hint = "Шанс найти книгу строителя   ·   %d%%" % estate.book_chance(world)
+	label(Vector2(844,432),hint,16,RED if outside else MUTED)
+	button("map_source",Rect2(844,458,455,46),"Указать цель на карте",false,not people.is_empty())
+	button("mine_now",Rect2(844,515,455,46),"Настроить зону",outside,ready)
+	button("start_work",Rect2(844,574,455,57),"Начать добычу",true,ready and not outside)
 
 func works_page():
 	var s: Dictionary = estate.s

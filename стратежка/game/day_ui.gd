@@ -195,6 +195,7 @@ func _draw():
 	button("pause",Rect2(22,menu_y,124,30),"Меню   F10")
 	if world.summoned:
 		button("estate",Rect2(153,menu_y,141,30),"Владение Home")
+		button("harvest",Rect2(22,menu_y+36,272,34),"Добыча",true)
 	if compact_hud() and not world.summoned:
 		button("history",Rect2(166,menu_y,129,33),"Журнал   K")
 	if world.lord.fogged:

@@ -24,7 +24,7 @@ func _draw():
 			var at := (pointer+Vector2(18,18)).clamp(Vector2(8,60),Vector2(1072,field_bottom()-82))
 			panel(Rect2(at,Vector2(360,75)))
 			label(at+Vector2(18,30),"Валун   ·   Камень ×%d" % world.estate.s.deposits[cell].stone,18,GOLD)
-			label(at+Vector2(18,55),"ПКМ   Добыть лично" + ("     ЛКМ   Жители" if world.summoned else ""),16,ICE)
+			label(at+Vector2(18,55),"ЛКМ   Назначить добычу" if selected else "ПКМ   Добыть лично" + ("     ЛКМ   Жители" if world.summoned else ""),16,ICE)
 			return
 		if world.wood.trees.has(cell) or world.wood.ground.has(cell):
 			if Input.is_physical_key_pressed(KEY_ALT) or work_mode in ["chop","carry"] or cursor_cell()==cell:

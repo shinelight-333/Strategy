@@ -111,14 +111,14 @@ func pick_map(additive: bool, double: bool):
 
 func open_menu():
 	var hit = person_at(pointer)
-	if hit and hit not in members:
+	var resource := resource_at()
+	if hit and hit not in members and (not selected or not world.food.has_minerals(world,resource)):
 		choose([hit],false)
 	if not selected:
 		return
 	menu_move = cursor_cell()
 	menu_target = menu_move
-	var resource := resource_at()
-	if world.wood.trees.has(resource) or world.wood.ground.has(resource) or world.food.ripe.has(resource) or world.food.ground.has(resource):
+	if world.food.has_minerals(world,resource) or world.wood.trees.has(resource) or world.wood.ground.has(resource) or world.food.ripe.has(resource) or world.food.ground.has(resource):
 		menu_target = resource
 	var size := Vector2(286,440)
 	var pos := (pointer+Vector2(14,0)).clamp(Vector2(6,54),Vector2(1434,field_bottom()-6)-size)
@@ -127,9 +127,11 @@ func open_menu():
 
 func issue_order(action: String, cell := Vector2i.ZERO):
 	var direct := context.has_area() and (world.food.available(action,menu_target)>0 or (action=="carry" and world.wood.ground.has(menu_target)) or (action=="chop" and world.wood.trees.has(menu_target)))
+	if action=="mine":
+		direct = context.has_area() and world.food.has_minerals(world,menu_target)
 	context = Rect2()
 	buttons.clear()
-	if action in world.food.WORK:
+	if action in world.food.WORK or action=="mine":
 		clear_orders_ui()
 		work_mode = action
 		targeting = true
@@ -155,6 +157,15 @@ func issue_order(action: String, cell := Vector2i.ZERO):
 	say("%s    ·    Жителей %d    ·    Пробел — следующий ход" % [TITLES[ACTIONS.find(action)],members.size()])
 
 func inspect_zone(cell: Vector2i):
+	if work_mode=="carry" and world.inventory.ground.has(cell) and world.food.has_minerals(world,cell):
+		work_mode = "mine"
+	if work_mode=="mine" and not world.food.has_minerals(world,cell):
+		say("Укажите валун, камень или руду на земле")
+		return
+	if work_mode=="gather" and world.food.ground.has(cell) and not world.food.ripe.get(cell,0):
+		work_mode = "carry"
+	if work_mode=="chop" and world.wood.ground.has(cell) and not world.wood.trees.has(cell):
+		work_mode = "logs"
 	if work_mode=="chop":
 		if not world.wood.trees.has(cell):
 			say("Укажите дерево, поваленный ствол или пень")
@@ -204,7 +215,7 @@ func first_source():
 	if not draft.bounds.has_area() and not allow_outside and not world.plot.has_point(zone_center):
 		return null
 	var options := world.food.sources(work_mode,draft,world)
-	if work_mode not in ["logs","carry"]:
+	if work_mode not in ["logs","carry","mine"]:
 		options = options.filter(func(cell): return world.can_work(work_mode,cell))
 	if zone_center in options:
 		return zone_center
@@ -299,7 +310,7 @@ func _draw():
 		if targeting:
 			hint_text = "ЛКМ   ·   Цель      ПКМ   ·   Отмена      "+preview_text
 			if work_mode!="":
-				hint_text = ("Укажите дерево, ствол или пень" if work_mode=="chop" else "Выберите ягодный куст" if work_mode=="gather" else "Укажите ягоды или брёвна")+"    ·    Средняя кнопка — камера    ·    ПКМ — отмена"
+				hint_text = ("Укажите дерево, ствол или пень" if work_mode=="chop" else "Выберите ягодный куст" if work_mode=="gather" else "Укажите валун, камень или руду" if work_mode=="mine" else "Укажите груз на земле")+"    ·    Средняя кнопка — камера    ·    ПКМ — отмена"
 		if timeout>0:
 			hint_text = notice
 		var y := field_bottom()-41
@@ -311,7 +322,10 @@ func _draw():
 		var heading := selected.full_name if members.size()==1 else "Жители   ·   "+str(members.size())
 		if world.wood.trees.has(menu_target):
 			heading = world.wood.title(menu_target)
-		label(context.position+Vector2(136,34),heading,20,GOLD,true)
+		if world.food.has_minerals(world,menu_target):
+			button("mine_here",Rect2(context.position+Vector2(12,9),Vector2(262,34)),"Добыть камень" if world.estate.s.deposits.has(menu_target) else "Собрать камень и руду",true)
+		else:
+			label(context.position+Vector2(136,34),heading,20,GOLD,true)
 		for i in ACTIONS.size():
 			action_button(i,Rect2(context.position+Vector2(12,46+i*38),Vector2(262,36)),true)
 
@@ -343,6 +357,7 @@ func worker_actions():
 	super()
 	for i in ACTIONS.size():
 		action_button(i,Rect2(861+(i%5)*114,673+int(i/5.0)*43,109,40),false)
-	button("pace",Rect2(862,762,184,35),"Бег   ·   Shift" if sprint else "Шаг   ·   Shift",sprint)
-	button("wait_group",Rect2(1051,762,184,35),"Ждать   ·   Пробел",false,not targeting)
-	button("lord_button",Rect2(1240,762,184,35),"К лорду   ·   Tab")
+	button("harvest",Rect2(862,762,128,35),"Добыча",true)
+	button("pace",Rect2(995,762,119,35),"Бег  Shift" if sprint else "Шаг  Shift",sprint)
+	button("wait_group",Rect2(1119,762,159,35),"Ждать  Пробел",false,not targeting)
+	button("lord_button",Rect2(1283,762,141,35),"К лорду  Tab")

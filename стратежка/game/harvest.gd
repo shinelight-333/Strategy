@@ -143,9 +143,26 @@ func approach(w, p: Resident, cell: Vector2i, home: bool, area := {}) -> Diction
 			return {"path":path,"goal":goal,"anchor":cell}
 	return {}
 
+func mineral_count(w, cell: Vector2i, id: String) -> int:
+	var total: int = w.estate.s.deposits.get(cell,{}).get(id,0)
+	for item in w.inventory.ground.get(cell,[]):
+		if item.id==id:
+			total += item.amount
+	return total
+
+func has_minerals(w, cell: Vector2i) -> bool:
+	return w.estate.s.deposits.has(cell) or w.inventory.ground.get(cell,[]).any(func(item): return item.id in ["stone","ore"])
+
+func mineral_cells(w) -> Array:
+	var cells: Array = w.estate.s.deposits.keys()
+	for cell in w.inventory.ground:
+		if not w.estate.s.deposits.has(cell) and has_minerals(w,cell):
+			cells.append(cell)
+	return cells
+
 func sources(action: String, zone: Dictionary, w) -> Array:
 	if action=="mine":
-		return w.estate.s.deposits.keys().filter(func(c): return inside(w,zone,c))
+		return mineral_cells(w).filter(func(c): return inside(w,zone,c))
 	var logs := action in wood.JOBS
 	var sources_map: Dictionary = (wood.ground if logs else ground).duplicate()
 	if action=="gather":
