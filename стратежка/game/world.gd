@@ -31,6 +31,7 @@ var features: Dictionary
 var traits: Dictionary
 var names: Dictionary
 var turn := 0
+var partial_minutes := 0
 var dome_end := -1
 var paths := AStarGrid2D.new()
 var lord_active := false
@@ -330,7 +331,10 @@ func plot_center() -> Vector2:
 	return Vector2(plot.position)+Vector2(plot.size-Vector2i.ONE)*0.5
 
 func elapsed() -> int:
-	return turn * rules.minutes_per_turn
+	return turn * rules.minutes_per_turn + partial_minutes
+
+func turns_per_day() -> int:
+	return ceili(float(DAY)/rules.minutes_per_turn)
 
 func store_group(number: int, members: Array):
 	groups[number] = members.map(func(p): return p.uid)
@@ -557,14 +561,15 @@ func finish_turn(sleeping := false):
 			break
 		begin_next_round()
 		partial = false
-	if sleeping and alerts==battle.alerts and not battle.seen and supplies.urgent()=="":
-		lord.change_health(rules.sleep_heal)
-		lord.energy = mini(lord.max_energy,lord.energy+roundi(lord.recovery_amount(0)*(rules.sleep_recovery-1)))
+	if alerts==battle.alerts and front.s.raid.is_empty():
+		Duties.recover_health(self,sleeping)
 	for actor in [lord,battle.wolf]+front.enemies+realms.guards+residents:
 		if actor.hp>0:
 			actor.recover()
 			actor.begin_turn()
 	lord_active = false
+	var duration: int = rules.minutes_per_turn-partial_minutes
+	partial_minutes = 0
 	turn += 1
 	if dome_end>0 and elapsed()>=dome_end:
 		paths.fill_solid_region(footprint("dome",placed.dome),false)
@@ -573,7 +578,7 @@ func finish_turn(sleeping := false):
 		food.log_event(self,"Защита купола завершилась","Время")
 	cycle.advance(self)
 	battle.end_turn(self)
-	supplies.tick(self)
+	supplies.tick(self,duration)
 	logistics.tick(self)
 	estate.tick(self)
 	Duties.tick(self)
@@ -582,7 +587,7 @@ func finish_turn(sleeping := false):
 	food.grow()
 	front.tick(self)
 	army.tick(self)
-	realms.tick(self)
+	realms.tick(self,duration)
 
 func step(target: Vector2i, running: bool) -> String:
 	if lord.hp<=0:

@@ -409,6 +409,26 @@ func exchange_limit(w, item: Dictionary, withdraw: bool) -> int:
 		return mini(item.amount,w.rules.wood_capacity-w.wood.stock)
 	return find(item.uid).amount
 
+# И перенос, и продажа списывают именно выбранную стопку или экземпляр.
+func remove_home(w, item: Dictionary, amount: int) -> Dictionary:
+	if not linked(w) or amount<1:
+		return {}
+	for stored in at_home(w):
+		if stored.id!=item.id or stored.uid!=item.uid or stored.amount<amount:
+			continue
+		if stored.uid!=0:
+			var storage: Array = w.wood.rack if stored in w.wood.rack else house
+			return withdraw_part(storage,stored,amount)
+		if stored.id in GOODS:
+			var resource = w.food if stored.id=="berries" else w.wood
+			resource.stock -= amount
+			if resource.stock==0:
+				w.logistics.ages.erase(stored.id)
+		else:
+			w.estate.s.stock[stored.id] -= amount
+		return create(stored.id,amount)
+	return {}
+
 func exchange(w, item: Dictionary, amount: int, withdraw: bool) -> String:
 	if not linked(w):
 		return "Нужны дом и лорд внутри владения"
@@ -420,36 +440,19 @@ func exchange(w, item: Dictionary, amount: int, withdraw: bool) -> String:
 	if n==0:
 		return "Остаток в доме изменился"
 	var id: String = item.id
-	# Данные интерфейса могут быть копией. Перемещаем сам экземпляр.
-	if not withdraw:
-		item = find(item.uid)
-	elif id not in GOODS and item.uid!=0:
-		for stored in at_home(w):
-			if stored.uid==item.uid:
-				item = stored
-				break
-	if w.estate.s.stock.has(id) and (not withdraw or item.uid==0):
-		w.estate.s.stock[id] += -n if withdraw else n
-		if withdraw:
-			add(create(id,n))
-		else:
-			take(item,n)
-	elif id in GOODS:
-		var resource = w.food if id=="berries" else w.wood
-		resource.stock += -n if withdraw else n
-		if resource.stock==0:
-			w.logistics.ages.erase(id)
-		if withdraw:
-			add(create(id,n))
-		else:
-			take(item,n)
+	if withdraw:
+		add(remove_home(w,item,n))
 	else:
-		var storage: Array = w.wood.rack if id=="axe" and item.durability>0 else house
-		if withdraw:
-			add(withdraw_part(storage,item,n))
+		item = find(item.uid)
+		if w.estate.s.stock.has(id):
+			w.estate.s.stock[id] += n
+		elif id in GOODS:
+			var resource = w.food if id=="berries" else w.wood
+			resource.stock += n
 		else:
+			var storage: Array = w.wood.rack if id=="axe" and item.durability>0 else house
 			put(storage,portion(item,n))
-			take(item,n)
+		take(item,n)
 	return finish(w,w.rules.exchange_ap,"%s  ·  %s ×%d" % ["Из дома" if withdraw else "В дом",catalog[id].title,n])
 
 func give_error(w, item: Dictionary, amount: int, p) -> String:

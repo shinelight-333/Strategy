@@ -83,7 +83,7 @@ func draw_home():
 	if home=="home":
 		hint = ["После гибели можно загрузить сохранение","Воскрешение с потерями. Разгром даёт новый мир с бонусом","Три жизни. Потеря последнего дома завершает партию"][difficulty]
 	if editing_key:
-		hint = "Введите ключ мира   ·   Enter — готово   ·   Esc — отмена"
+		hint = "Введите ключ мира   ·   Ввод — готово   ·   Esc — отмена"
 	elif combat:
 		hint = "Идёт бой. Сохранение станет доступно после боя."
 	label(Vector2(464,473),note if note!="" else hint,16,RED if combat else MUTED,true)

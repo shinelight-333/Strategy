@@ -3,6 +3,8 @@ extends "res://game/sortie_ui.gd"
 var stores = world.supplies
 var until_dawn := 0
 var wait_delay := 0.0
+var wait_open := false
+var wait_turns := 10
 var shop_open := false
 var product := "berries"
 var buying := true
@@ -19,6 +21,8 @@ func wait_problem() -> String:
 		return urgent+"  ·  F  Еда     V  Вода     B  Магазин"
 	if not world.front.s.raid.is_empty():
 		return "Сначала отразите нападение"
+	if world.lord.effects.bleed:
+		return "Кровотечение  ·  ожидание опасно"
 	if fight.seen and (not fight.protected_by_dome(world,world.lord.cell) or world.residents.any(func(p): return fight.near(world,p))):
 		return "Враг рядом  ·  ожидание опасно"
 	return ""
@@ -30,31 +34,83 @@ func advance_wait(delta: float):
 	if wait_delay>0:
 		return
 	wait_delay = 0.035
+	var blocked := wait_problem()
+	if blocked!="":
+		until_dawn = 0
+		say(blocked)
+		return
 	world.finish_turn()
 	if until_dawn==0 or world.lord.hp<=0:
 		return
 	var reason := wait_problem()
 	if reason!="" or world.cycle.minutes>=until_dawn:
 		until_dawn = 0
-		say(reason if reason!="" else "Рассвет  ·  туман рассеялся")
+		say(reason if reason!="" else "Ожидание завершено  ·  "+world.cycle.stamp(world.cycle.minutes))
+
+func wait_target() -> int:
+	return world.cycle.minutes+wait_turns*world.rules.minutes_per_turn-world.partial_minutes
+
+func wait_command(id: String):
+	buttons.clear()
+	match id:
+		"exit": wait_open = false
+		"less": wait_turns = maxi(1,wait_turns-1)
+		"more": wait_turns = mini(world.turns_per_day(),wait_turns+1)
+		"sleep":
+			wait_open = false
+			fight_command("sleep")
+		"start","dawn":
+			wait_open = false
+			day_command(id)
+		_:
+			if id.begins_with("turns:"):
+				wait_turns = clampi(id.get_slice(":",1).to_int(),1,world.turns_per_day())
+
+func wait_panel():
+	buttons.clear()
+	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("00101cb8"))
+	panel(Rect2(405,150,630,510))
+	label(Vector2(443,203),"Отдых и ожидание",28,GOLD)
+	button("exit",Rect2(877,172,123,42),"Закрыть")
+	label(Vector2(445,242),"Здоровье   %d / %d    ·    За ход отдыха  +%d ОЗ" % [world.lord.hp,world.lord.max_hp,world.rules.rest_heal],18,ICE)
+	var end := wait_target()
+	var duration: int = end-world.cycle.minutes
+	label(Vector2(445,286),"Ходов",18)
+	button("less",Rect2(517,258,44,40),"−",false,wait_turns>1)
+	label(Vector2(610,286),str(wait_turns),21,GOLD,true)
+	button("more",Rect2(657,258,44,40),"+",false,wait_turns<world.turns_per_day())
+	label(Vector2(852,285),"%d ч %02d мин   ·   до %s" % [floori(duration/60.0),duration%60,world.cycle.stamp(end)],18,ICE,true)
+	var presets := [5,10,30,60,world.turns_per_day()]
+	for i in presets.size():
+		var count: int = presets[i]
+		button("turns:"+str(count),Rect2(444+i*113,318,104,41),str(count),wait_turns==count)
+	button("start",Rect2(444,378,556,51),"Ждать   ·   %d ход.    ↵" % wait_turns,true)
+	button("dawn",Rect2(444,444,270,46),"До рассвета   ·   Y")
+	button("sleep",Rect2(726,444,274,46),"Сон  +%d ОЗ   ·   R" % world.rules.sleep_heal)
+	draw_line(Vector2(445,513),Vector2(1000,513),FRAME)
+	label(Vector2(720,549),"Сон занимает один свободный ход. Отдых лечит вне боя.",16,PALE,true)
+	label(Vector2(720,582),"Угроза, голод или жажда прервут ожидание.",16,PALE,true)
+	label(Vector2(720,620),"Чтобы остановиться, щёлкните мышью или нажмите клавишу.",16,ICE,true)
 
 func day_command(id: String) -> bool:
-	if id not in ["berries_now","water_now","dawn","market"]:
+	if id not in ["berries_now","water_now","dawn","market","wait_menu","start"]:
 		return false
 	call("cancel")
 	buttons.clear()
-	if id=="market":
+	if id=="wait_menu":
+		wait_open = true
+	elif id=="market":
 		shop_open = true
 		trade_note = ""
 		units = 1
 		buying = true
 		product = "berries"
-	elif id=="dawn":
+	elif id in ["dawn","start"]:
 		var reason := wait_problem()
 		if reason!="":
 			say(reason)
 		else:
-			until_dawn = world.cycle.next_dawn()
+			until_dawn = world.cycle.next_dawn() if id=="dawn" else wait_target()
 			wait_delay = 0
 	else:
 		say(stores.consume(world,id.trim_suffix("_now")))
@@ -66,26 +122,32 @@ func day_input(event) -> bool:
 			until_dawn = 0
 			say("Ожидание остановлено")
 		return true
-	if shop_open:
+	if wait_open or shop_open:
+		var handle := wait_command if wait_open else shop_command
 		if event is InputEventKey and event.pressed and not event.echo:
 			match event.physical_keycode:
-				KEY_ESCAPE,KEY_B: shop_command("exit")
-				KEY_ENTER: shop_command("trade")
-				KEY_LEFT: shop_command("less")
-				KEY_RIGHT: shop_command("more")
+				KEY_ESCAPE: handle.call("exit")
+				KEY_ENTER,KEY_KP_ENTER: handle.call("start" if wait_open else "trade")
+				KEY_LEFT: handle.call("less")
+				KEY_RIGHT: handle.call("more")
+				KEY_B when shop_open: shop_command("exit")
+				KEY_L when wait_open: wait_command("exit")
+				KEY_Y when wait_open: wait_command("dawn")
+				KEY_R when wait_open: wait_command("sleep")
 		if event is InputEventMouseButton and event.pressed:
 			if event.button_index==MOUSE_BUTTON_RIGHT:
-				shop_command("exit")
+				handle.call("exit")
 			elif event.button_index==MOUSE_BUTTON_LEFT:
 				for id in buttons:
 					if buttons[id].has_point(event.position):
-						shop_command(id)
+						handle.call(id)
 						break
 		return true
 	if modal or call("inspecting") or object_open or context.has_area() or rolling or boxing:
 		return false
 	if event is InputEventKey and event.pressed and not event.alt_pressed and not event.echo:
 		match event.physical_keycode:
+			KEY_L: return day_command("wait_menu")
 			KEY_B: return day_command("market")
 			KEY_Y: return day_command("dawn")
 			KEY_F: return day_command("berries_now")
@@ -160,13 +222,16 @@ func shop():
 	label(Vector2(720,704),trade_note if trade_note!="" else "Цены за штуку в золотых монетах. Обмен мгновенный, из личного инвентаря.",18,GOLD if trade_note!="" else PALE,true)
 
 func pinned_hud() -> bool:
-	return super() and not bag_open and not shop_open
+	return super() and not bag_open and not shop_open and not wait_open
 
 func _draw():
 	if preview_only:
 		return
 	super()
 	if world.lord.hp<=0:
+		return
+	if wait_open:
+		wait_panel()
 		return
 	if shop_open:
 		shop()
@@ -190,11 +255,11 @@ func _draw():
 			var minutes: int = maxi(0,stores.remaining[id])
 			label(Vector2(336,y+60),"Запаса на %d ч %02d мин" % [floori(minutes/60.0),minutes%60] if minutes else "Истощение  ·  скоро потеря ОЗ",16,ICE)
 	button("market",Rect2(22,y+93,124,32),"Магазин B")
-	button("dawn",Rect2(153,y+93,141,32),"До утра   Y",until_dawn>0)
+	button("wait_menu",Rect2(153,y+93,141,32),"Ожидание  L",until_dawn>0)
 	var menu_y := y+141+(47 if world.lord.fogged and not compact_hud() else 0)
 	button("pause",Rect2(22,menu_y,124,30),"Меню   F10")
 	if world.summoned:
-		button("estate",Rect2(153,menu_y,141,30),"Владение Home")
+		button("estate",Rect2(153,menu_y,141,30),"Владение  ↖")
 		button("harvest",Rect2(22,menu_y+36,272,34),"Добыча",true)
 	if compact_hud() and not world.summoned:
 		button("history",Rect2(166,menu_y,129,33),"Журнал   K")
@@ -211,4 +276,5 @@ func _draw():
 	if until_dawn>0:
 		buttons.clear()
 		panel(Rect2(419,field_bottom()-54,603,49))
-		label(Vector2(720,field_bottom()-23),"До рассвета   %s    ·    Esc   Остановить" % world.cycle.stamp(until_dawn-world.cycle.minutes),18,ICE,true)
+		var left := ceili(float(until_dawn-world.cycle.minutes+world.partial_minutes)/world.rules.minutes_per_turn)
+		label(Vector2(720,field_bottom()-23),"Осталось ходов  %d    ·    до %s    ·    Нажмите для отмены" % [left,world.cycle.stamp(until_dawn)],18,ICE,true)

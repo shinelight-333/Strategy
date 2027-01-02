@@ -52,6 +52,8 @@ static func capture(g) -> Dictionary:
 	var w = g.world
 	var data := {"estate":w.estate.s,"zones":[],"saved":{},"people":[],"random":w.battle.rolls.state}
 	data.stacks = true
+	data.minutes_per_turn = w.rules.minutes_per_turn
+	data.partial_minutes = w.partial_minutes
 	data.realms = w.realms.s
 	data.inherited = w.lord.inherited
 	data.guards = []
@@ -88,11 +90,53 @@ static func actor_ok(w, p) -> bool:
 static func valid_zone(data: Dictionary, i) -> bool:
 	return i is int and i>=0 and i<data.zones.size() and data.zones[i] is Dictionary
 
+# В версиях 1–4 ход занимал пять минут. Все абсолютные даты уже в минутах.
+static func restore_clock(w, data: Dictionary) -> bool:
+	var step: int = w.rules.minutes_per_turn
+	var previous = data.get("minutes_per_turn",5)
+	var part = data.get("partial_minutes",0)
+	if not previous is int or previous<=0 or not part is int or part<0 or part>=previous or w.turn<0:
+		return false
+	var old_turn: int = w.turn
+	var elapsed: int = old_turn*previous+part
+	@warning_ignore("integer_division")
+	w.turn = elapsed/step
+	w.partial_minutes = elapsed%step
+	if previous==step:
+		return true
+	var ratio := float(previous)/step
+	for t in w.wood.trees.values():
+		t.last = w.turn-floori((old_turn-t.last)*ratio)
+	for cell in w.food.growth:
+		w.food.growth[cell] = floori(w.food.growth[cell]*ratio)
+	var ages: Dictionary = w.logistics.ages
+	for key in ages:
+		ages[key] = w.turn+1-floori((old_turn+1-ages[key])*ratio)
+	for zone in data.zones:
+		if not zone is Dictionary:
+			return false
+		if zone.get("deadline",-1)>=0:
+			zone.deadline = ceili(zone.deadline*ratio)
+			if zone.condition=="turns":
+				zone.limit = ceili(zone.limit*ratio)
+				zone.progress = clampi(zone.limit-zone.deadline+w.turn,0,zone.limit)
+	for p in [w.lord,w.battle.wolf]+w.residents+w.front.enemies:
+		for effect in ["bleed","slow"]:
+			p.effects[effect] = ceili(p.effects[effect]*ratio)
+	for row in data.get("guards",[]):
+		if not row is Dictionary or not row.get("effects") is Dictionary:
+			return false
+		for effect in ["bleed","slow"]:
+			row.effects[effect] = ceili(row.effects.get(effect,0)*ratio)
+	return true
+
 # Всегда разворачиваем в новой сцене. При ошибке действующая партия остаётся на месте.
 static func restore(g, data: Dictionary) -> bool:
 	if not (data.get("zones") is Array and data.get("saved") is Dictionary and data.get("people") is Array and data.get("random") is int):
 		return false
 	var w = g.world
+	if data.get("minutes_per_turn",5)!=w.rules.minutes_per_turn:
+		data = data.duplicate(true)
 	var objects := parts(g)
 	for key in FIELDS:
 		if not apply_fields(objects[key],FIELDS[key],data.get(key)):
@@ -145,6 +189,8 @@ static func restore(g, data: Dictionary) -> bool:
 			p.replacement.area = data.zones[p.replacement.area]
 		w.residents.append(p)
 	w.battle.rolls.state = data.random
+	if not restore_clock(w,data):
+		return false
 	w.cycle.minutes = w.rules.start_minutes+w.elapsed()
 	w.scout.rebuild(w.MAP)
 	w.paths.fill_solid_region(w.MAP,false)

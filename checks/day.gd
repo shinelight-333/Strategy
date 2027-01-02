@@ -148,13 +148,13 @@ func needs():
 				break
 			game.advance_wait(1)
 	check(sky.minute()==w.rules.dawn_minutes and sky.number()==2 and game.until_dawn==0,"До рассвета ровно")
-	check(w.turn==258 and w.lord.hp==w.lord.max_hp and w.dome_end>w.elapsed(),"День, ночь и купол")
+	check(w.turn==129 and w.lord.hp==w.lord.max_hp and w.dome_end>w.elapsed(),"День, ночь и купол")
 	check(w.food.history.any(func(e): return e.text.contains("Рассвет")),"Уведомление в журнале")
 	setup()
 	stock.remaining.water = w.rules.minutes_per_turn
 	w.finish_turn()
 	check(w.lord.hp==w.lord.max_hp,"Отсрочка урона")
-	for i in 12:
+	for i in ceili(60.0/w.rules.minutes_per_turn):
 		w.finish_turn()
 	check(w.lord.hp==w.lord.max_hp-w.rules.starve_damage,"Урон за час")
 	stock.trade(w,"water",1,true)
@@ -174,7 +174,7 @@ func forest():
 	var expiry: int = b.body_until
 	w.lord.cell = Vector2i.ZERO
 	w.scout.reveal(w,w.lord)
-	to_minute(1315)
+	to_minute(w.rules.dawn_minutes+w.rules.daylight_minutes-w.rules.minutes_per_turn)
 	check(not sky.night and b.wolf.hp==0,"Последний светлый ход")
 	w.finish_turn()
 	check(sky.night and b.wolf.hp>0 and b.body_cell==site and b.body_until==expiry,"Ночной волк не уничтожил дневное тело")
@@ -207,13 +207,13 @@ func gallery():
 	setup(true)
 	game.zoom = 1
 	await frame("morning")
-	to_minute(765)
+	to_minute(760)
 	check(sky.phase=="День","Дневной свет")
 	await frame("noon")
 	to_minute(1120)
 	check(sky.phase=="Вечер","Вечер")
 	await frame("evening")
-	to_minute(1395)
+	to_minute(1400)
 	check(sky.phase=="Ночь","Ночь")
 	await frame("night")
 	game.zoom = 0

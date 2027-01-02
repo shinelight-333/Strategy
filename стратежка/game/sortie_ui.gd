@@ -53,12 +53,13 @@ func fight_command(id: String, destination := Vector2i.MAX):
 	if id=="sleep":
 		if world.supplies.urgent()!="":
 			say(world.supplies.urgent()+"  ·  сначала еда и вода")
-		elif fight.seen or world.lord.activity>0:
+		elif fight.seen or not world.front.s.raid.is_empty() or world.lord.activity>0 or world.lord.effects.bleed or fight.near(world,world.lord):
 			say("Для сна нужен свободный ход без угрозы")
 		else:
+			var before: int = world.lord.hp
 			world.finish_turn(true)
 			if not fight.seen:
-				say("Сон  ·  здоровье и силы восстановлены частично")
+				say("Сон  ·  %+d ОЗ    ·    Силы  %d / %d" % [world.lord.hp-before,world.lord.energy,world.lord.max_energy])
 		return
 	if id=="aim":
 		rolling = true
@@ -109,7 +110,7 @@ func lord_actions():
 		label(Vector2(x+66,700),title,17,GOLD if active else PALE if enabled else MUTED,true)
 		label(Vector2(x+66,724),"%d ОД · %d сил" % [r[action+"_ap"],mini(drain,p.energy) if i in [0,2] else drain],14,RED if weak else ICE,true)
 	button("wait",Rect2(865,750,182,43),"Ждать   ·   Пробел")
-	button("run",Rect2(1055,750,159,43),"Бег   Shift" if running else "Шаг   Shift",running)
+	button("run",Rect2(1055,750,159,43),"Бег   ⇧" if running else "Шаг   ⇧",running)
 	button("bag",Rect2(1223,750,194,43),"Инвентарь   E")
 
 func _draw():

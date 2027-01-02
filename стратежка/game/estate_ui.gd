@@ -1,10 +1,11 @@
 extends "res://game/day_ui.gd"
 
-const PAGES := {"overview":"Владение","people":"Жители","mine":"Добыча","works":"Стройка","army":"Гарнизон","defense":"Оборона  End","neighbors":"Соседи"}
+const PAGES := {"overview":"Владение","people":"Жители","mine":"Добыча","works":"Стройка","army":"Гарнизон","defense":"Оборона  ↘","neighbors":"Соседи"}
 const PER_LIST := 7
 var estate = world.estate
 var estate_page := ""
 var estate_profession := ""
+var next_job := ""
 var estate_note := ""
 var estate_hover := ""
 var plan_id := ""
@@ -27,6 +28,7 @@ func open_estate(tab := "overview", source := Vector2i.MAX):
 		return
 	picked = members.map(func(p): return p.uid)
 	estate_page = tab
+	next_job = ""
 	estate_profession = ""
 	estate_note = ""
 	list_start = 0
@@ -108,6 +110,24 @@ func estate_action(id: String):
 	estate_note = ""
 	buttons.clear()
 	var error := ""
+	if id.begins_with("train:"):
+		next_job = id.get_slice(":",1)
+		return
+	if id=="retrain":
+		var people := team()
+		if people.size()!=1:
+			estate_note = "Отметьте одного жителя"
+			return
+		var student = people.front()
+		estate_note = estate.train(world,student,next_job)
+		if estate_note=="":
+			estate_note = student.full_name+"  ·  новая профессия  ·  "+student.profession.title
+			next_job = ""
+			if estate_profession!="":
+				estate_profession = ""
+				list_start = floori(list_entries().find(student)/float(PER_LIST))*PER_LIST
+		return
+	next_job = ""
 	if id=="jobs":
 		call("open_professions")
 		return
@@ -164,8 +184,6 @@ func estate_action(id: String):
 		"upgrade": error = estate.upgrade(world)
 		"deposit": error = estate.deposit(world)
 		"well_plan","wall_plan": error = estate.study(world,id)
-		"builder","farmer":
-			error = estate.train(world,team()[0],id) if team().size()==1 else "Отметьте одного жителя"
 		"workers":
 			var builders := team().filter(func(p): return p.profession.id=="builder")
 			if builders.is_empty():
@@ -238,7 +256,7 @@ func estate_action(id: String):
 			return
 	estate_note = error if error!="" else "Готово  ·  "+{
 		"improve":"портал улучшен","upgrade":"железный ранг! Изучите чертёж стены в разделе «Стройка»",
-		"deposit":"материалы переданы","builder":"строитель обучен","farmer":"фермер обучен",
+		"deposit":"материалы переданы",
 		"workers":"строители получили приказ. Закройте окно и продолжите ходы.",
 		"hire":"мечник принят в гарнизон",
 		"guard":"бойцы охраняют позицию","escort":"бойцы сопровождают лорда","assault":"цель указана",
@@ -364,12 +382,12 @@ func _draw():
 	draw_line(Vector2(107,684),Vector2(1330,684),FRAME)
 	var hint: String = {
 		"overview":"Книга строителя встречается на новых залежах и у волка. Чертёж колодца продаётся в магазине B.",
-		"people":"Отметьте жителей для работы. За едой они идут сами дважды в сутки. До колодца оставляйте фляги в доме.",
+		"people":"Для обучения отметьте одного жителя. Свободный лекарь автоматически лечит раненых во владении.",
 		"mine":"Выберите ресурс, цель и работников. После приказа нажимайте Пробел. Для выхода за границу настройте зону.",
 		"works":"Место выбирается на карте. После закладки назначьте строителей. На очереди они работают сообща.",
 		"army":"Отметьте бойцов и откройте «Оборона» для управления отрядом, экипировкой и наймом.",
 		"neighbors":"Выберите жителя для обучения или отряд в гарнизоне. После приказа закройте окно и продолжайте ходы.",
-		"defense":"Выберите бойцов в гарнизоне или ученика в «Жителях». End возвращает на карту."
+		"defense":"Выберите бойцов в гарнизоне или ученика в «Жителях». Чтобы вернуться на карту, закройте окно."
 	}[estate_page]
 	label(Vector2(720,723),estate_hover if estate_hover!="" else estate_note if estate_note!="" else hint,17,GOLD if estate_note!="" else MUTED,true)
 
@@ -442,15 +460,29 @@ func roster_page():
 		button("armour",Rect2(978,537,333,43),"Снять броню" if single and team(true)[0].life.armour else "Выдать кожаную броню",false,single)
 		button("template",Rect2(978,590,333,43),"Автовыдача   ·   "+("вкл." if estate.s.template else "выкл."),estate.s.template)
 	else:
-		label(Vector2(984,253),"Обучение по книге",22,GOLD)
-		label(Vector2(984,290),"Прежняя профессия будет утрачена",16,RED)
-		for i in 2:
-			var id: String = ["builder","farmer"][i]
-			var n: int = estate.supply_count(world,id+"_book")
-			button(id,Rect2(979,317+i*60,330,49),world.professions[id].title+"   ·   книг %d" % n,false,n>0 and team().size()==1)
-		label(Vector2(984,475),"Выбрано   ·   %d" % team().size(),18,ICE)
-		button("to_harvest",Rect2(979,511,330,51),"Добыча")
-		button("works",Rect2(979,576,330,51),"К стройкам")
+		training_panel()
+
+func training_panel():
+	var people := team()
+	var student = people.front() if people.size()==1 else null
+	label(Vector2(979,245),"Смена профессии",22,GOLD)
+	var name_line := "Выбрано жителей   ·   %d" % people.size()
+	if student:
+		name_line = student.first_name+"   ·   "+student.profession.title
+	label(Vector2(979,274),name_line,16,ICE)
+	for i in estate.TRAINING.size():
+		var id: String = estate.TRAINING[i]
+		var n: int = estate.supply_count(world,id+"_book")
+		var current: bool = student!=null and student.profession.id==id
+		var y: int = 288+i*42
+		button("train:"+id,Rect2(978,y,332,37),"",next_job==id,not current)
+		label(Vector2(992,y+25),world.professions[id].title,17,PALE if n and not current else MUTED)
+		label(Vector2(1252,y+25),"Сейчас" if current else "Книг  %d" % n,16,GOLD if current else ICE if n else MUTED,true)
+	var reason: String = estate.training_error(world,student,next_job) if next_job!="" else "Выберите профессию" if student else "Отметьте одного жителя"
+	label(Vector2(1144,526),reason if reason!="" else "Прежняя профессия и опыт исчезнут",15,MUTED if reason!="" else RED,true)
+	button("retrain",Rect2(978,541,332,45),"Сменить   ·   1 книга",true,reason=="")
+	button("to_harvest",Rect2(978,601,161,39),"Добыча")
+	button("works",Rect2(1148,601,162,39),"К стройкам")
 
 func free_workers() -> Array:
 	return world.residents.filter(func(p): return not p.military() and p.order=="" and not world.Duties.handles(p) and not p.cargo and p.hp>0 and p.cell.distance_to(world.lord.cell)<=world.rules.horn_range)

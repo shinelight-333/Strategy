@@ -264,6 +264,43 @@ static func extract_rock(w,cell: Vector2i,batch: int) -> int:
 		w.wood.revision += 1
 	return amount
 
+# До сброса активности видно, кто действительно отдыхал весь ход.
+static func recover_health(w, sleeping: bool):
+	var patients := []
+	var medics := []
+	for p in [w.lord]+w.residents:
+		if p.hp<=0 or p.effects.bleed or w.battle.near(w,p):
+			continue
+		var asleep: bool
+		if p==w.lord:
+			if w.supplies.urgent()!="" or w.battle.seen:
+				continue
+			asleep = sleeping
+			if asleep and p.activity==0:
+				p.energy = mini(p.max_energy,p.energy+roundi(p.recovery_amount(0)*(w.rules.sleep_recovery-1)))
+		else:
+			if p.life.revolt or maxi(p.life.hunger,p.life.thirst)>=2:
+				continue
+			asleep = p.life.sleeping
+			if p.profession.id=="medic" and w.plot.has_point(p.cell) and p.activity==0 and p.order=="" and not handles(p) and not p.cargo and not p.recovering:
+				medics.append(p)
+		if p.activity==0 and p.hp<p.max_hp:
+			p.change_health(w.rules.sleep_heal if asleep else w.rules.rest_heal)
+		if w.plot.has_point(p.cell) and p.hp<p.max_hp:
+			patients.append(p)
+	# Каждый свободный лекарь помогает одному раненому с наименьшей долей ОЗ.
+	for medic in medics:
+		var target = null
+		for p in patients:
+			if p!=medic and (not target or p.hp*target.max_hp<target.hp*p.max_hp):
+				target = p
+		if not target:
+			continue
+		patients.erase(target)
+		var gain: int = target.change_health(maxi(1,roundi(w.rules.medic_heal*medic.performance())))
+		medic.practice()
+		w.food.log_event(w,"Лекарь %s  ·  %s  +%d ОЗ" % [medic.first_name,target.full_name,gain],"Жители")
+
 static func tick(w):
 	var r = w.rules
 	var beds: int = w.estate.count("home")*r.home_beds

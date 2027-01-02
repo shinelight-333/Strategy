@@ -244,7 +244,7 @@ func draw_atlas():
 		label(Vector2(1324,y+27),"✓" if active else "□",19,ICE if active else MUTED,true)
 		y += 45
 	button("survey",Rect2(1045,501,303,34),"Обзор из дома",territory,world.placed.has("house"))
-	button("to_lord",Rect2(1045,541,173,35),"К лорду   Tab")
+	button("to_lord",Rect2(1045,541,173,35),"К лорду   ⇥")
 	button("farther",Rect2(1227,541,55,35),"−",false,big_map.level>0)
 	button("closer",Rect2(1291,541,57,35),"+",false,big_map.level<2)
 	var hint_text := "ЛКМ   Выбрать жителя" + (" или перенести камеру" if territory else "")+"      ·      Колесо   Масштаб      ·      Средняя кнопка   Сдвиг"
@@ -270,7 +270,7 @@ func draw_settings():
 		options_column("top","Верхняя полоса",133)
 		options_column("marks","Над персонажами",733)
 	button("reset_ui",Rect2(432,583,260,43),"Сбросить")
-	button("apply_ui",Rect2(732,583,276,43),"Применить   Enter",true)
+	button("apply_ui",Rect2(732,583,276,43),"Применить   ↵",true)
 
 func options_column(section: String,title: String,x: int):
 	var keys := option_ids(section)

@@ -219,7 +219,7 @@ func _draw():
 		hint()
 	if dev and not details and not results and arrival < 0:
 		panel(Rect2(10,60,355,161))
-		label(Vector2(24,87),"Разработка   ·   %d FPS" % Engine.get_frames_per_second(),17,GOLD)
+		label(Vector2(24,87),"Разработка   ·   %d кадров/с" % Engine.get_frames_per_second(),17,GOLD)
 		label(Vector2(24,111),"F2   Талант       F3   +1 час",16)
 		label(Vector2(24,134),"T  Телепорт    F4  Призыв    F6  Ягоды",15)
 		label(Vector2(24,157),"F7   Древесина и топор",15)
@@ -259,9 +259,9 @@ func lord_actions():
 		label(r.position+Vector2(58,80),"Призвать" if ready_to_call else item.title,16,GOLD if ready_to_call else MUTED if done else PALE,true)
 		label(r.position+Vector2(10,19),"✓" if done and not ready_to_call else str(i+1),15,GOLD)
 	button("wait",Rect2(1250,678,170,39),"Ждать   ·   Пробел")
-	button("run",Rect2(1250,727,170,39),"Бег   ·   Shift" if running else "Шаг   ·   Shift",running)
+	button("run",Rect2(1250,727,170,39),"Бег   ·   ⇧" if running else "Шаг   ·   ⇧",running)
 	button("grid",Rect2(865,774,116,25),"Сетка   G",grid)
-	button("view",Rect2(991,774,206,25),"К лорду   Tab" if territory else "Обзор из дома   Tab",territory, world.placed.has("house"))
+	button("view",Rect2(991,774,206,25),"К лорду   ⇥" if territory else "Обзор из дома   ⇥",territory, world.placed.has("house"))
 	button("bag",Rect2(1207,774,152,25),"Инвентарь   E")
 	label(Vector2(1390,792),["−","1×","+"][zoom],16,ICE,true)
 
@@ -364,7 +364,7 @@ func hint():
 			line = "%s   %d / %d    ·    Топор   %d / %d" % [world.wood.STAGES[t.stage],t.done,t.data[t.stage],world.lord.axe,world.wood.tools.axe.durability]
 		line += "     ·     Esc или ПКМ   Прервать"
 	if territory:
-		line = "Мини-карта или средняя кнопка   ·   Сдвиг камеры       Tab   К лорду"
+		line = "Мини-карта или средняя кнопка   ·   Сдвиг камеры       ⇥   К лорду"
 	if not route.is_empty():
 		line = "%s     ·     ПКМ   Остановиться" % travel_estimate(world.lord,route.size(),running)
 	if build != "":
@@ -393,7 +393,7 @@ func hint():
 		else:
 			line = "Следы ведут на северо-запад   ·   A  К лесу     R  Сон     N  Карта"
 	if not territory and build=="" and not world.battle.seen and get("lock_camera"):
-		line = "Свободный обзор   ·   Tab или портрет вернут камеру к лорду"
+		line = "Свободный обзор   ·   Нажмите ⇥ или выберите портрет лорда"
 	if timeout > 0:
 		line = notice
 	var y := field_bottom()-49

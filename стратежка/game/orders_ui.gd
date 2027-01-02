@@ -301,8 +301,8 @@ func _draw():
 		draw_rect(rect,ICE,false,1.5)
 	if selected and not zone_open:
 		if not targeting and not dev:
-			button("estate",Rect2(18,top_edge()+10,144,34),"Владение Home")
-		var hint_text := "Ctrl + цифра   ·   Записать группу       Пробел   ·   Ждать       Tab   ·   К лорду"
+			button("estate",Rect2(18,top_edge()+10,144,34),"Владение  ↖")
+		var hint_text := "Ctrl + цифра   ·   Записать группу       Пробел   ·   Ждать       ⇥   ·   К лорду"
 		if preview_text!="":
 			hint_text = preview_text+"       Пробел   ·   Ждать"
 		if not selected.replacement.is_empty():
@@ -364,6 +364,6 @@ func worker_actions():
 		action_button(ACTIONS.find(action),rect,false)
 		slot += 1
 	button("harvest",Rect2(862,762,128,35),"Добыча",true)
-	button("pace",Rect2(995,762,119,35),"Бег  Shift" if sprint else "Шаг  Shift",sprint)
+	button("pace",Rect2(995,762,119,35),"Бег  ⇧" if sprint else "Шаг  ⇧",sprint)
 	button("wait_group",Rect2(1119,762,159,35),"Ждать  Пробел",false,not targeting)
-	button("lord_button",Rect2(1283,762,141,35),"К лорду  Tab")
+	button("lord_button",Rect2(1283,762,141,35),"К лорду  ⇥")

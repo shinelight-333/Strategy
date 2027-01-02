@@ -152,7 +152,7 @@ func stop():
 
 func recover():
 	super()
-	if order == "rest" and energy == max_energy:
+	if order == "rest" and energy == max_energy and hp == max_hp:
 		stop()
 	if recovering and fatigue() == 0:
 		recovering = false

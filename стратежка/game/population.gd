@@ -162,6 +162,8 @@ func dossier():
 	label(Vector2(991,108),p.full_name,30,GOLD,true)
 	label(Vector2(991,137),job_title(),18,PALE,true)
 	button("close",Rect2(1357,81,39,37),"×")
+	if not p.military() and not results:
+		button("profession_change",Rect2(587,88,201,43),"Сменить профессию")
 	for rect in [Rect2(587,155,205,407),Rect2(800,155,250,407),Rect2(1058,155,336,407)]:
 		draw_rect(rect,Color("06182d"))
 		draw_rect(rect,FRAME,false,1)

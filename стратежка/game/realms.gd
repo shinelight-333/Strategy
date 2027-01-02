@@ -377,7 +377,7 @@ func in_combat(w) -> bool:
 			return true
 	return false
 
-func tick(w):
+func tick(w, duration := -1):
 	trade.tick(w)
 	if w.front.s.raid and w.estate.count("tower"):
 		for cell in w.estate.s.sites:
@@ -394,7 +394,7 @@ func tick(w):
 	for t in s.towns.values():
 		if t.state=="free" and t.contact and not t.deployed and t.shield<=w.elapsed() and w.front.nearby(w,t,w.rules.realm_radius):
 			deploy(w,t)
-	s.production += w.rules.minutes_per_turn*(100+w.lord.gift_value("time"))
+	s.production += (w.rules.minutes_per_turn if duration<0 else duration)*(100+w.lord.gift_value("time"))
 	if s.production>=w.rules.realm_shift*100:
 		s.production -= w.rules.realm_shift*100
 		produce(w)

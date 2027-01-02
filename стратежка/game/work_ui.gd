@@ -322,7 +322,7 @@ func zone_panel():
 	if timeout>0:
 		help = notice
 	draw_multiline_string(ThemeDB.fallback_font,Vector2(993,675),help,HORIZONTAL_ALIGNMENT_LEFT,402,16,2,RED if timeout>0 else MUTED)
-	button("zone_apply",Rect2(989,720,409,55),"Сохранить зону" if draft.permanent and crew.is_empty() else "Применить    ·    Enter",true)
+	button("zone_apply",Rect2(989,720,409,55),"Сохранить зону" if draft.permanent and crew.is_empty() else "Применить    ·    ↵",true)
 	var tip := "Зажмите ЛКМ и растяните прямоугольник" if outlining else "Средняя кнопка   ·   Камера       Колесо   ·   Масштаб"
 	draw_rect(Rect2(174,62,622,36),Color("061a32ed"))
 	label(Vector2(485,86),tip,17,ICE,true)

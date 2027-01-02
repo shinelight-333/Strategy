@@ -205,6 +205,11 @@ func bag_command(id: String) -> bool:
 			"more": quantity = mini(chosen.amount,quantity+1)
 			"max": quantity = chosen.amount
 			"one": quantity = 1
+			"sell_home":
+				if bag_tab==2:
+					bag_note = world.supplies.sell_home(world,chosen,quantity)
+					quantity = 1
+					sync_choice(bag_rows())
 			"consume":
 				call("cancel")
 				basket.clear()
@@ -294,7 +299,7 @@ func _draw():
 	elif bag_note!="":
 		tip = bag_note
 	elif bag_tab==2:
-		tip = "Внутри владения можно брать вещи из дома на расстоянии. Для отправки в дом выберите вещь в инвентаре."
+		tip = "Из дома можно продавать напрямую в системный магазин. Место в инвентаре и очки действий не нужны."
 	elif bag_tab==1:
 		tip = "Выберите предмет и количество или нажмите Q, чтобы подобрать всё, что поместится."
 	label(Vector2(720,754),tip,17,ICE if bag_note=="" else GOLD,true)
@@ -302,7 +307,7 @@ func _draw():
 func sync_choice(rows: Array):
 	var current := rows.filter(func(e): return e.id==chosen.get("id","") and e.uid==chosen.uid and e.get("cell")==chosen.get("cell"))
 	if current.is_empty():
-		select_item({} if rows.is_empty() else rows[bag_page*PER_PAGE])
+		select_item({} if rows.is_empty() else rows[mini(bag_page*PER_PAGE,rows.size()-1)])
 	else:
 		chosen = current.front()
 		quantity = clampi(quantity,1,chosen.amount)
@@ -420,6 +425,15 @@ func draw_actions():
 		button("withdraw",Rect2(988,355,380,46),"В инвентарь  ×%d    ·    %d ОД" % [limit,r.exchange_ap],true,limit>0)
 		if limit<quantity:
 			label(Vector2(1178,444),"Не хватает места в инвентаре",17,RED,true)
+		var price: int = world.supplies.home_price(chosen)
+		draw_line(Vector2(988,470),Vector2(1368,470),FRAME)
+		label(Vector2(990,510),"Системный магазин",19,GOLD)
+		label(Vector2(1287,510),"%d зол." % world.supplies.gold,17,ICE,true)
+		if price>0:
+			label(Vector2(1178,548),"Цена за штуку   ·   %d зол." % price,17,PALE,true)
+			button("sell_home",Rect2(988,566,380,49),"Продать из дома  ×%d   ·   +%d зол." % [quantity,quantity*price])
+		else:
+			label(Vector2(1178,556),"Система не покупает этот предмет",17,MUTED,true)
 		return
 	if giving:
 		button("give",Rect2(988,345,380,39),"‹   К действиям     ·     Передача  %d ОД" % r.handoff_ap)

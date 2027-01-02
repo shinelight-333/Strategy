@@ -27,11 +27,11 @@ func urgent() -> String:
 			return "Лорд хочет пить" if id=="water" else "Лорд голоден"
 	return ""
 
-func tick(w):
+func tick(w, duration := -1):
 	for id in remaining:
 		var old: int = remaining[id]
 		var before := percent(id)
-		remaining[id] -= rules.minutes_per_turn
+		remaining[id] -= rules.minutes_per_turn if duration<0 else duration
 		if before>rules.warning_percent and percent(id)<=rules.warning_percent:
 			w.food.log_event(w,"Сильная жажда" if id=="water" else "Сильный голод","Потребности")
 		if remaining[id]<=0:
@@ -80,6 +80,29 @@ func available(pack, id: String) -> int:
 		if item.id==id and pack.can_move(item) and item.durability!=0:
 			count += item.amount
 	return count
+
+func home_price(item: Dictionary) -> int:
+	if item.is_empty() or item.durability==0:
+		return 0
+	return prices.get(item.id,{}).get("sell",0)
+
+func sell_home(w, choice: Dictionary, quantity: int) -> String:
+	var pack = w.inventory
+	if not pack.linked(w) or w.lord.hp<=0:
+		return "Для продажи из дома лорд должен быть во владении"
+	for item in pack.at_home(w):
+		if item.id!=choice.get("id") or item.uid!=choice.get("uid"):
+			continue
+		var price := home_price(item)
+		if price<=0:
+			return "Система не покупает этот предмет"
+		if pack.remove_home(w,item,quantity).is_empty():
+			break
+		gold += price*quantity
+		var note := "Продано из дома  ·  %s ×%d  ·  +%d зол." % [pack.catalog[item.id].title,quantity,price*quantity]
+		w.food.log_event(w,note,"Торговля")
+		return note
+	return "Проверьте количество и остаток в доме"
 
 func trade(w, id: String, quantity: int, buying: bool) -> String:
 	if not prices.has(id) or quantity<1 or w.lord.hp<=0:

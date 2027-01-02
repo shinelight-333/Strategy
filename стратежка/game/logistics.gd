@@ -54,7 +54,7 @@ func start(w, config: Dictionary) -> Dictionary:
 		zone.deadline = w.turn+zone.limit
 	elif zone.condition=="time":
 		var delta := posmod(zone.limit-w.rules.start_minutes-w.elapsed(),w.DAY)
-		zone.deadline = w.turn+ceili(float(delta if delta else w.DAY)/w.rules.minutes_per_turn)
+		zone.deadline = w.turn+ceili(float((delta if delta else w.DAY)+w.partial_minutes)/w.rules.minutes_per_turn)
 	if zone.permanent:
 		saved[zone.id] = zone
 	else:

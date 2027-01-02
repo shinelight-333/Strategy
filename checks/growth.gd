@@ -222,7 +222,7 @@ func stand():
 		if w.battle.seen and w.March.distance(w.lord.cell,w.battle.focus().cell)==1:
 			w.battle.perform(w,"attack",w.battle.focus().cell)
 		w.finish_turn()
-		if i%288==0:
+		if i%w.turns_per_day()==0:
 			print("Day ",w.cycle.number()," turn=",w.turn," troops=",e.troops(w).size()," stock=",w.food.stock," hp=",w.lord.hp," total=",w.residents.size())
 	print("First trial day ",w.cycle.number()," hp=",w.lord.hp," core=",w.front.s.core," lost_walls=",9-e.count("wall")," result=",w.front.s.report," soldiers=",e.troops(w).size())
 

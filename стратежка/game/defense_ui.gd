@@ -346,4 +346,4 @@ func _draw():
 	if frontier.s.raid or (threat_banner>0 and not fight.seen and frontier.s.report!=""):
 		var y := top_edge()+60
 		panel(Rect2(464,y,512,44))
-		label(Vector2(720,y+29),raid_status()+"   ·   End",18,GOLD,true)
+		label(Vector2(720,y+29),raid_status()+"   ·   ↘",18,GOLD,true)

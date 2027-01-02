@@ -147,7 +147,7 @@ func walk(to: Vector2i, continuing := false):
 		field.start_stride(cooldown,not continuing,route.is_empty())
 
 func inspecting() -> bool:
-	return professions_open or estate_page!="" or plan_id!="" or arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!="" or shop_open
+	return professions_open or estate_page!="" or plan_id!="" or arrival >= 0 or results or selected != null or zone_open or overlay!="" or bag_open or desk!="" or shop_open or wait_open
 
 func _input(event):
 	if not event is InputEventMouseMotion:
@@ -170,7 +170,7 @@ func _input(event):
 						return
 			close_professions()
 		return
-	if estate_input(event) or day_input(event):
+	if (not wait_open and estate_input(event)) or day_input(event):
 		return
 	if rolling:
 		if event is InputEventMouseButton and event.pressed:
@@ -514,6 +514,11 @@ func command(id: String):
 		if id.begins_with("job:") or id.begins_with("team:"):
 			apply_profession(id.get_slice(":",1),id.begins_with("team:"))
 		close_professions()
+		return
+	if id=="profession_change" and selected:
+		open_estate("people")
+		picked = [selected.uid]
+		list_start = floori(list_entries().find(selected)/float(PER_LIST))*PER_LIST
 		return
 	if id=="mine_here":
 		issue_order("mine")

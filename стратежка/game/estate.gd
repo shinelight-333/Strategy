@@ -113,13 +113,25 @@ func consume(w, id: String) -> bool:
 		return true
 	return false
 
-func train(w, p, id: String) -> String:
-	if not p in w.residents or p.military() or id not in ["builder","farmer","medic","smith","diplomat"] or p.profession.id==id:
-		return "Выберите гражданского другой профессии"
+const TRAINING := ["builder","farmer","medic","smith","diplomat"]
+
+func training_error(w, p, id: String) -> String:
+	if not p in w.residents or p.military() or p.hp<=0 or id not in TRAINING:
+		return "Отметьте одного гражданского жителя"
+	if p.profession.id==id:
+		return "Уже владеет этой профессией"
 	if not w.plot.has_point(p.cell) or not w.inventory.linked(w):
 		return "Лорд и ученик должны быть во владении"
-	if p.cargo or p.life.load>0 or w.realms.s.missions.has(p.uid):
+	if p.cargo or p.life.load>0 or p.unit.carrier or p.order=="rescue" or w.realms.s.missions.has(p.uid):
 		return "Дождитесь доставки груза"
+	if supply_count(w,id+"_book")==0:
+		return "Ищите книгу на залежах или у волка" if id=="builder" else "Книгу можно купить в магазине  ·  B"
+	return ""
+
+func train(w, p, id: String) -> String:
+	var error := training_error(w,p,id)
+	if error!="":
+		return error
 	if not consume(w,id+"_book"):
 		return "Нужна книга профессии в доме или у лорда"
 	p.mimic = false

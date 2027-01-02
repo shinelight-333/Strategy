@@ -94,10 +94,10 @@ func roundtrip():
 
 func portal():
 	setup()
-	w.turn = 287
+	w.turn = w.turns_per_day()-1
 	e.tick(w)
 	check(w.summon_error()!="" and e.s.charges==0,"До суток")
-	w.turn = 288*3+13
+	w.turn = w.turns_per_day()*3+13
 	e.tick(w)
 	check(e.s.charges==w.rules.portal_stock,"Лишний заряд пропущен")
 	var at: int = e.s.next
@@ -111,7 +111,7 @@ func portal():
 	w.wood.stock = 90
 	e.s.stock.stone = 30
 	check(e.improve_portal(w)=="" and e.portal_max(w)>2 and e.s.next==at,"Улучшение портала")
-	w.turn = 288*4
+	w.turn = w.turns_per_day()*4
 	e.tick(w)
 	check(e.s.charges==1,"Следующая дата")
 	var legacy := Archive.Snapshot.capture(g)
@@ -174,7 +174,7 @@ func needs():
 	var p = w.residents[0]
 	w.food.stock = 12
 	w.cycle.minutes = w.rules.dawn_minutes+w.DAY
-	w.turn = 300
+	w.turn = w.turns_per_day()+6
 	w.inventory.house.append(w.inventory.create("water"))
 	w.Duties.tick(w)
 	check(p.life.meal and p.life.thirst==0 and w.residents[1].life.thirst==1,"Еда и фляга")
@@ -204,10 +204,10 @@ func development():
 	var hp: int = farmer.hp
 	var eq: Dictionary = farmer.equipment.duplicate()
 	check(e.train(w,farmer,"builder")!="","Без книги")
-	check(w.Duties.assign(w,[w.residents[1],w.residents[2]],"mine",ROCK)=="","Назначена добыча")
+	check(w.Duties.assign(w,[w.residents[1]],"mine",ROCK)=="","Назначена добыча")
 	var z = w.logistics.draft(w,"chop",TREE)
 	z.radius = 32
-	check(w.issue([w.residents[3]],"chop",TREE,false,true,z)=="","Лесозаготовка")
+	check(w.issue([w.residents[2],w.residents[3]],"chop",TREE,false,true,z)=="","Лесозаготовка")
 	check(w.issue([w.residents[4]],"gather",BUSH)=="","Ягоды")
 	for i in 86:
 		w.finish_turn()
@@ -227,10 +227,14 @@ func development():
 	check(w.Duties.assign(w,[farmer],"construct")=="","Строительство каменоломни")
 	for i in 100:
 		w.finish_turn()
-		if e.count("quarry") and e.s.stock.stone>=w.rules.quarry_stone:
+		if e.count("quarry") and e.s.stock.stone>=w.rules.quarry_stone and w.wood.stock>=e.cost(w,"store","logs"):
 			break
 	check(e.count("quarry")==1 and e.s.stock.stone>=w.rules.quarry_stone,"Камень поступил за смену")
-	var spot: Vector2i = ready_sites("store")[0]
+	var sites := ready_sites("store")
+	check(not sites.is_empty(),"Хватает дерева и места для склада")
+	if sites.is_empty():
+		return
+	var spot: Vector2i = sites[0]
 	var before: int = w.wood.stock
 	check(e.build(w,"store",[spot])=="" and w.wood.stock<before,"Закладка склада")
 	var old: int = w.wood.stock
@@ -240,6 +244,8 @@ func development():
 	roundtrip()
 	for i in 32:
 		w.finish_turn()
+		if e.count("store"):
+			break
 	check(e.count("store")==1 and w.rules.wood_capacity>300,"Склад завершён")
 	check(w.supplies.trade(w,"well_plan",1,true)=="" and e.study(w,"well_plan")=="","Чертёж колодца")
 	check(e.study(w,"well_plan")!="","Однократное изучение")
@@ -250,6 +256,8 @@ func development():
 	check(w.Duties.assign(w,[farmer],"construct")=="","Очередь")
 	for i in 60:
 		w.finish_turn()
+		if e.count("well") and e.count("home")==2 and farmer.life.housed:
+			break
 	check(e.count("well")==1 and e.count("home")==2 and farmer.life.housed,"Жильё и вода")
 	e.s.charges = 1
 	g.first_summon(true)
@@ -303,6 +311,8 @@ func development():
 	key(KEY_ESCAPE)
 	for i in 70:
 		w.finish_turn()
+		if e.count("wall")==3 and e.count("barracks"):
+			break
 	check(e.count("wall")==3 and e.count("barracks")==1,"Готовы стена и казарма")
 	if failures:
 		return
