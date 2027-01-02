@@ -5,7 +5,10 @@ const ACTIONS := ["move","follow","home","stop","rest","detail","gather","carry"
 const TITLES := ["Переместить","За лордом","Домой","Стоп","Отдых","Подробнее","Собирать ягоды","Перенести","Рубить","Повторять за лордом"]
 const SHORTCUTS := [KEY_M,KEY_F,KEY_H,KEY_X,KEY_R,KEY_ENTER,KEY_B,KEY_C,KEY_L,KEY_V]
 const LETTERS := ["M","F","H","X","R","↵","B","C","L","V"]
-const COMPACT := ["Идти","Следом","Домой","Стоп","Отдых","Осмотр","Ягоды","Нести","Рубить","Повтор"]
+const COMPACT := {
+	"move":"Идти", "follow":"Следом", "home":"Домой", "stop":"Стоп",
+	"rest":"Отдых", "detail":"Осмотр", "carry":"Нести", "repeat":"Повтор"
+}
 var box_start := Vector2.ZERO
 var boxing := false
 var focus := Vector2.ZERO
@@ -345,7 +348,7 @@ func action_button(i: int, r: Rect2, menu: bool):
 		supply_icon(i-6,icon_pos,34 if menu else 28)
 	else:
 		sprite(ICONS.get_frame_texture("default",i),icon_pos,34 if menu else 28)
-	var title: String = TITLES[i] if menu else COMPACT[i]
+	var title: String = TITLES[i] if menu else COMPACT[action]
 	if menu and action=="move" and world.free_cell(menu_move) and menu_move!=world.lord.cell:
 		title = "Идти сюда"
 	if menu and action=="chop" and world.wood.trees.has(menu_target):
@@ -355,8 +358,11 @@ func action_button(i: int, r: Rect2, menu: bool):
 
 func worker_actions():
 	super()
-	for i in ACTIONS.size():
-		action_button(i,Rect2(861+(i%5)*114,673+int(i/5.0)*43,109,40),false)
+	var slot := 0
+	for action in COMPACT:
+		var rect := Rect2(862+(slot%4)*142,673+int(slot/4.0)*43,137,40)
+		action_button(ACTIONS.find(action),rect,false)
+		slot += 1
 	button("harvest",Rect2(862,762,128,35),"Добыча",true)
 	button("pace",Rect2(995,762,119,35),"Бег  Shift" if sprint else "Шаг  Shift",sprint)
 	button("wait_group",Rect2(1119,762,159,35),"Ждать  Пробел",false,not targeting)
